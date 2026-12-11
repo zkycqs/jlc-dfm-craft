@@ -321,10 +321,22 @@ def craft_universal_badge(
     gdraw.ellipse([cx_px - r_ear_out, ear_cy_px - r_ear_out, cx_px + r_ear_out, ear_cy_px + r_ear_out], fill=0)
     gdraw.ellipse([cx_px - r_ear_in, ear_cy_px - r_ear_in, cx_px + r_ear_in, ear_cy_px + r_ear_in], fill=255)
 
-    # 将任意校徽前景等比缩放到主圆安全直径（diameter - 3.6mm）内居中粘贴
-    logo_max_px = int(round((diameter_mm - 3.6) * px_per_mm))
+    # 计算前景像素点集到几何中心的最大欧氏半径 r_max，确保圆形/盾形/方形/不规则校徽
+    # 所有角点严格落在主圆安全半径 (r_main - 1.8mm) 内，绝不被圆形板框切角或触碰锣边安全区
+    safe_radius_px = (r_main - 1.8) * px_per_mm
+    fg_ys, fg_xs = np.nonzero(cropped_fg)
+    if len(fg_xs) > 0:
+        f_cx = (cropped_fg.shape[1] - 1) * 0.5
+        f_cy = (cropped_fg.shape[0] - 1) * 0.5
+        r_max_px = float(np.sqrt((fg_xs - f_cx) ** 2 + (fg_ys - f_cy) ** 2).max())
+    else:
+        r_max_px = max(cropped_fg.shape[1], cropped_fg.shape[0]) * 0.5
     fg_img = Image.fromarray(np.where(cropped_fg, 0, 255).astype(np.uint8), mode="L")
-    scale = min(logo_max_px / fg_img.width, logo_max_px / fg_img.height)
+    scale = min(
+        (2.0 * safe_radius_px) / max(1, fg_img.width),
+        (2.0 * safe_radius_px) / max(1, fg_img.height),
+        safe_radius_px / max(1.0, r_max_px),
+    )
     new_w = max(16, int(round(fg_img.width * scale)))
     new_h = max(16, int(round(fg_img.height * scale)))
     fg_resized = fg_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
