@@ -238,6 +238,32 @@ def main():
             "html_generated": Path(d11.get("html_report", "")).exists(),
         })
 
+        # ---------------- 跨校真实案例 11（v0.4）：大连海事大学（DMU）校徽零代码改写一键生成 ----------------
+        dmu_logo = ROOT / "examples" / "dmu_badge" / "dmu_logo.png"
+        dmu_out = tmp / "dmu_badge_out"
+        rc12, out12, err12 = run_cli([
+            "craft-badge", "--logo", str(dmu_logo), "--out", str(dmu_out),
+            "--title", "大连海事大学 PCB 校徽挂件", "--motto", "学汇百川,德济四海",
+            "--subtitle", "DMU · 1909", "--json"
+        ])
+        d12 = json.loads(out12) if rc12 == 0 else {"error": err12}
+        d12_gold = d12.get("gold_optimization", {})
+        ok_c11 = (
+            rc12 == 0
+            and d12.get("soldermask", {}).get("key") == "blue"
+            and d12_gold.get("before", {}).get("enig_bbox_ratio_pct", 0) > 25.0
+            and d12_gold.get("after", {}).get("enig_free_eligible") is True
+            and d12_gold.get("estimated_cost_saved_cny", 0) >= 60
+            and Path(d12.get("html_report", "")).exists()
+        )
+        record("CASE-11-DMU", "跨校实测：大连海事大学校徽自动识别蓝油、45° 雕花减金压入 20% 红线省 ¥60", ok_c11, {
+            "soldermask": d12.get("soldermask", {}).get("name_cn"),
+            "gold_before_pct": d12_gold.get("before", {}).get("enig_bbox_ratio_pct"),
+            "gold_after_pct": d12_gold.get("after", {}).get("enig_bbox_ratio_pct"),
+            "saved_cny": d12_gold.get("estimated_cost_saved_cny"),
+            "html_generated": Path(d12.get("html_report", "")).exists(),
+        })
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     sys.exit(0 if summary["failed"] == 0 else 1)
 
