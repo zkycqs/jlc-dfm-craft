@@ -12,6 +12,7 @@ import sys
 from typing import List, Optional
 
 from . import __version__
+from .badge_crafter import craft_universal_badge
 from .circuit_planner import plan_led_backlight_circuit
 from .code_placer import find_safe_order_code_spots
 from .eda_healer import diagnose_schematic_snapshot, heal_live_schematic
@@ -102,6 +103,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_heal.add_argument("--apply", action="store_true", help="真机模式：执行原位替换基础库/补标 NC 并重跑 ERC 复验")
     p_heal.add_argument("--badge-mode", action="store_true", help="启用文创挂件模式（拦截穿正面直插通孔器件）")
     p_heal.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_badge = sub.add_parser("craft-badge", help="任意校徽/Logo 一键生成全套可打样 PCB 挂件与 HTML 报价看板")
+    p_badge.add_argument("--logo", required=True, help="任意校徽/Logo 图片路径（PNG / JPG / SVG）")
+    p_badge.add_argument("--out", required=True, help="输出文件夹路径")
+    p_badge.add_argument("--title", default="Custom PCB Badge", help="看板与作品标题")
+    p_badge.add_argument("--diameter", type=float, default=45.0, help="主板圆直径 (mm)")
+    p_badge.add_argument("--motto", default="自强不息,厚德载物", help="背面校训（逗号分隔两行）")
+    p_badge.add_argument("--subtitle", default="PCB CRAFT · 2026", help="背面英文/年份落款")
+    p_badge.add_argument("--soldermask", default="auto", choices=["auto", "blue", "red", "purple", "green", "black", "white"], help="阻焊颜色（默认 auto 按校徽主色智能匹配）")
+    p_badge.add_argument("--gold-mode", default="hatch", choices=["hatch", "hatch_cross", "outline"], help="沉金超 20% 时的自动雕花模式")
+    p_badge.add_argument("--target-pct", type=float, default=19.0, help="目标免费沉金上限占比 (%)")
+    p_badge.add_argument("--json", action="store_true", help="输出 JSON")
 
     return parser
 
@@ -261,6 +274,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
                 for iss in result["issues"]:
                     print(f"  [{iss['severity']}] {iss['designator']}: {iss['message']}")
+
+        elif args.command == "craft-badge":
+            result = craft_universal_badge(
+                logo_path=args.logo,
+                out_dir=args.out,
+                title=args.title,
+                diameter_mm=args.diameter,
+                motto=args.motto,
+                subtitle=args.subtitle,
+                soldermask=args.soldermask,
+                gold_mode=args.gold_mode,
+                target_gold_pct=args.target_pct,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(f"已完成通用 PCB 挂件全套文件生成: {result['out_dir']}")
+                print(
+                    f"自动识别阻焊色: {result['soldermask']['name_cn']} | "
+                    f"沉金占比: {result['gold_optimization']['after']['enig_bbox_ratio_pct']:.2f}% | "
+                    f"HTML 看板: {result['html_report']}"
+                )
 
         return 0
     except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误

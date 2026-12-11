@@ -1,3 +1,3 @@
-"""JLC-DFM Craft：面向嘉立创工艺约束的 PCB 异形文创与 DFM 自修复引擎。"""
+"""JLC-DFM Craft：面向嘉立创工艺约束的通用 PCB 文创与 DFM 自修复 Agent。"""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
