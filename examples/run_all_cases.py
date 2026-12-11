@@ -264,6 +264,54 @@ def main():
             "html_generated": Path(d12.get("html_report", "")).exists(),
         })
 
+        # ---------------- 真机 PCB 闭环案例 12（v0.5）：PCB 自动落图蓝图 + 真机导出 Gerber 几何级 0 违规 PASS ----------------
+        rc13, out13, err13 = run_cli([
+            "pcb-build", "--out", str(tmp / "pcb_bp"), "--dry-run", "--json"
+        ])
+        d13 = json.loads(out13) if rc13 == 0 else {"error": err13}
+        live_pcb_zip = ROOT / "examples" / "auto_pcb_demo" / "JLC_DFM_AutoPCB_Demo_Gerber.zip"
+        rc14, out14, err14 = run_cli(["geo-dfm", "--zip", str(live_pcb_zip), "--json"])
+        d14 = json.loads(out14) if rc14 == 0 else {"error": err14}
+        ok_c12 = (
+            rc13 == 0
+            and rc14 == 0
+            and d13.get("outline_vertex_count", 0) > 80
+            and d14.get("status") == "PASS"
+            and d14.get("fail_count") == 0
+        )
+        record("CASE-12-PCB-V05", "PCB 双闭环：真机自动落图导出 Gerber 通过几何级真 DFM 0 违规 PASS", ok_c12, {
+            "blueprint_vertices": d13.get("outline_vertex_count"),
+            "geo_dfm_status": d14.get("status"),
+            "fail_count": d14.get("fail_count"),
+            "min_trace_width_mm": d14.get("metrics", {}).get("min_trace_width_mm"),
+        })
+
+        # ---------------- 几何级对抗埋雷案例 13（v0.5）：通用控制板 5 类工厂退单几何违规精准揪出 + 红圈标注图 ----------------
+        adv_zip = ROOT / "examples" / "adversarial_dfm" / "bad_controller_pcb.zip"
+        adv_png = tmp / "adv_hotspots.png"
+        rc15, out15, err15 = run_cli(["geo-dfm", "--zip", str(adv_zip), "--annotate", str(adv_png), "--json"])
+        d15 = json.loads(out15) if rc15 == 0 else {"error": err15}
+        adv_rules = {v.get("rule") for v in d15.get("violations", [])}
+        expected_adv = {
+            "MIN_DRILL_DIAMETER",
+            "HOLE_TO_EDGE_CLEARANCE",
+            "COPPER_TO_EDGE_CLEARANCE",
+            "SILKSCREEN_ON_OPENING",
+            "MIN_TRACE_WIDTH",
+        }
+        ok_c13 = (
+            rc15 == 0
+            and d15.get("status") == "FAIL"
+            and expected_adv.issubset(adv_rules)
+            and adv_png.exists()
+        )
+        record("CASE-13-GEODFM-ERR", "对抗埋雷：通用控制板 5 类工厂退单几何违规全量检出并输出红圈热点图", ok_c13, {
+            "status": d15.get("status"),
+            "fail_count": d15.get("fail_count"),
+            "rules_caught": sorted(adv_rules),
+            "hotspot_image_generated": adv_png.exists(),
+        })
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     sys.exit(0 if summary["failed"] == 0 else 1)
 

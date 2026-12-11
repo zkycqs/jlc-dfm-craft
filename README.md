@@ -59,7 +59,7 @@ pip install -e .
   }
 }
 ```
-即可直接调用 `jlc_craft_badge`、`jlc_optimize_gold`、`jlc_find_code_spot`、`jlc_audit_gerber`、`jlc_eda_heal_live` 等 8 个原生工具。
+即可直接调用 `jlc_pcb_build_live`、`jlc_geo_dfm`、`jlc_craft_badge`、`jlc_optimize_gold`、`jlc_find_code_spot`、`jlc_audit_gerber`、`jlc_eda_heal_live` 等 **10 个原生 MCP 工具**。
 
 ### 核心 CLI 命令一览
 ```bash
@@ -91,13 +91,26 @@ jlc-dfm craft-badge --logo ./examples/dmu_badge/dmu_logo.png --out ./out/dmu_bad
 
 # 9. [v0.4 多模型评测] 一键对 8 家全球主流模型厂商执行同任务兼容性实测并生成报告
 jlc-dfm bench --out-md reports/MULTI_MODEL_BENCHMARK.md --out-json reports/benchmark_results.json
+
+# 10. [v0.5 真机 PCB 闭环] 直连嘉立创 EDA V4.1 官方 CLI 自动建板框/NPTH/丝印 → 原生 PCB DRC → 导出 Gerber 复验
+jlc-dfm pcb-build --out ./out/auto_pcb --name JLC_DFM_AutoPCB_Demo --json
+
+# 11. [v0.5 几何级真 DFM] 0.05mm/px 几何解析（铜/孔/丝印到板边、丝印压焊盘、最小孔/线宽）+ 红圈违规热点图
+jlc-dfm geo-dfm --zip ./examples/adversarial_dfm/bad_controller_pcb.zip --annotate ./out/hotspots.png --json
 ```
 
 ---
 
-## 3.5 核心算法实测视觉效果（v0.2 ~ v0.4 亮点）
+## 3.5 核心算法实测视觉效果（v0.2 ~ v0.5 亮点）
 
-### ① 跨校零改写实测：大连海事大学（DMU）校徽一键流水线与 HTML 报价决策看板
+### ① [v0.5 王炸] `lceda-pro` 真机 PCB 全自动落图 + 原生 PCB DRC 0 违规 + 几何级真 DFM 对比
+- **真机 SCH + PCB 双闭环**：`jlc-dfm pcb-build` 直连嘉立创 EDA V4.1，**27 秒零人工**完成新建云端工程（`project_uuid: e559b6341a214d9a8a5f54122dd8e39b`）→ 写入单环闭合板框（`45.0×52.5mm, closure_error=0.0`）→ 原生 Ø3.5mm NPTH 挂孔 → 顶层装饰金环与底层校训/免费客编占位 → 原生 `eda.pcb_Drc.check` **0 违规 (`passed: true`)** → `eda.pcb_ManufactureData.getGerberFile` 导出真实生产 Gerber ZIP → 几何级真 DFM **0 FAIL / 0 WARN PASS**。
+- **几何级对抗埋雷验证**：对故意埋入 5 类工厂退单违规的 50×40mm 通用控制板（微孔 `<0.15mm`、钻孔距板边 `<0.30mm`、铜箔侵板边 `<0.25mm`、丝印压焊盘开窗、超细走线 `<0.10mm`），`jlc-dfm geo-dfm` 以 `0.05mm/px` 精度全部揪出并自动绘制红圈坐标靶向标注图：
+
+![真机自动落板导出 Gerber 几何级 0 违规 PASS](reports/demo_auto_pcb_geodfm.png)
+![通用控制板 5 类工厂退单几何违规红圈热点定位图](reports/demo_geo_dfm_hotspots.png)
+
+### ② 跨校零改写实测：大连海事大学（DMU）校徽一键流水线与 HTML 报价决策看板
 - 输入任意校徽 PNG/JPG/SVG（如 `examples/dmu_badge/dmu_logo.png`），**3 秒自动完成**：HSV 主色 `#00003E` 匹配蓝油阻焊、检测原图沉金露铜 **`31.86%`**（超 20% 免费红线）→ 自动 45° 雕花减金压至 **`18.90%`**（立省 **¥60** 免费沉金加价费）、背面自动生成「学汇百川 / 德济四海 / DMU · 1909」并导出全套 DXF/图层/看板。
 
 ![大连海事大学 HTML 看板](reports/demo_dmu_dashboard.png)
@@ -119,15 +132,15 @@ jlc-dfm bench --out-md reports/MULTI_MODEL_BENCHMARK.md --out-json reports/bench
 
 ---
 
-## 4. 可运行测试案例（11 项端到端案例 + 46 项单元测试，一键复现）
+## 4. 可运行测试案例（13 项端到端案例 + 50 项单元测试，一键复现）
 
-一键运行全部 11 个端到端案例与 46 项单元测试：
+一键运行全部 13 个端到端案例与 50 项单元测试：
 
 ```bash
-# 运行 46 项单元测试
+# 运行 50 项单元测试
 python -m unittest discover -s tests -v
 
-# 一键运行全部 11 个端到端验收案例（含正常/异常/创新闭环/跨校实测）
+# 一键运行全部 13 个端到端验收案例（含正常/异常/创新闭环/跨校实测/真机PCB/对抗埋雷）
 python examples/run_all_cases.py
 ```
 
@@ -144,6 +157,8 @@ python examples/run_all_cases.py
 | `CASE-9-V02` | 创新 | 原理图/BOM 制造体检（停产/通孔/扩展库省费/悬空脚区分） | 精准命中全部 5 类规则，估算 SMT 换料费可省 `¥18+` |
 | `CASE-10-V03` | 通用 | 任意朱红校徽一键流水线与 HTML 看板生成 | 自动匹配红油阻焊、雕花减金 `33.73% → 18.80%`、生成自包含 HTML |
 | `CASE-11-DMU` | 跨校 | 大连海事大学（DMU）真实校徽零改写端到端验证 | 自动识别蓝油、`31.86% → 18.90%` 自动减金省 `¥60`、生成 HTML 看板 |
+| `CASE-12-PCB-V05` | 真机 PCB | 嘉立创 EDA V4.1 真机自动落图导出 Gerber 几何级真 DFM 复验 | 离线蓝图 231 顶点闭合、真机原生 PCB DRC 0 违规、导出 Gerber 几何 DFM `0 FAIL PASS` |
+| `CASE-13-GEODFM-ERR` | 对抗埋雷 | 50×40mm 通用控制板故意埋入 5 类工厂退单几何违规 | 全部 5 类规则精准检出（`FAIL=5`），自动生成红圈坐标热点标注图 |
 
 此外，`examples/ne555_breathing_led/` 提供了基于官方 `lceda-pro` CLI + Source API 全自动构建「Type-C 充电 + TP4056 + NE555 呼吸灯板」的完整可复现脚本（22 个立创现货器件、17 条网络、8 个 No-Connect 引脚，原生 ERC `drcOk: true`）。
 
