@@ -43,10 +43,23 @@ flowchart LR
 
 ### 安装命令
 ```bash
-git clone <你的GitHub仓库地址>
+git clone https://github.com/zkycqs/jlc-dfm-craft.git
 cd jlc-dfm-craft
 pip install -e .
 ```
+
+### 原生 MCP Server 一键接入（零重型依赖，支持任意 MCP 客户端）
+安装包自带标准 Stdio MCP 入口 `jlc-dfm-mcp`，在 Antigravity / Claude Code / Cursor / Trae 的 `mcp_config.json` 中加入：
+```json
+{
+  "mcpServers": {
+    "jlc-dfm-craft": {
+      "command": "jlc-dfm-mcp"
+    }
+  }
+}
+```
+即可直接调用 `jlc_craft_badge`、`jlc_optimize_gold`、`jlc_find_code_spot`、`jlc_audit_gerber`、`jlc_eda_heal_live` 等 8 个原生工具。
 
 ### 核心 CLI 命令一览
 ```bash
@@ -72,13 +85,19 @@ jlc-dfm find-code-spot --zip ./examples/ucas_badge/Gerber_UCAS_Badge_A1.zip --pr
 # 7. [v0.2 创新] 直连嘉立创 EDA V4.1 官方 CLI 扫描原理图并原位替换基础库/补标 NC 自修复
 jlc-dfm eda-heal --json            # 只读体检与 SMT 换料费省钱报告
 jlc-dfm eda-heal --apply --json    # 一键原位替换基础库 + 补标 NC + 重跑原生 ERC 复验
+
+# 8. [v0.3 通用流水线] 任意高校校徽 / 社团 Logo（PNG/JPG/SVG）一键生成全套挂件文件与 HTML 看板
+jlc-dfm craft-badge --logo ./examples/demo_red_emblem.png --out ./out/red_badge --title "通用朱红高校徽章" --motto "求是创新,致知力行" --subtitle "UNIVERSAL BADGE · 2026" --json
 ```
 
 ---
 
-## 3.5 核心算法实测视觉效果（v0.2 亮点）
+## 3.5 核心算法实测视觉效果（v0.2 ~ v0.3 亮点）
 
-### ① 沉金超标自适应 45° 雕花减金优化器（`44.60%` → `18.49%`，一键压入 20% 免费沉金红线）
+### ① 通用任意校徽一键流水线 + 一页式 HTML 报价决策看板（不限学校，自动识别主色与雕花减金）
+![通用红金校徽 HTML 看板](reports/demo_universal_dashboard.png)
+
+### ② 沉金超标自适应 45° 雕花减金优化器（`44.60%` → `18.49%`，一键压入 20% 免费沉金红线）
 ![沉金雕花减金对比图](reports/demo_over_gold_compare.png)
 
 ### ② Gerber 背面免费客编安全寻址（二维积分图自动命中底部中轴对称黄金位，最小余量 `3.20mm`）

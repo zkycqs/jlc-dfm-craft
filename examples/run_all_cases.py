@@ -217,6 +217,27 @@ def main():
             "auto_fixable_count": d10.get("auto_fixable_count"),
         })
 
+        # ---------------- 创新案例 10（v0.3）：通用任意校徽一键流水线 + HTML 看板生成 ----------------
+        red_logo = ROOT / "examples" / "demo_red_emblem.png"
+        badge_out = tmp / "universal_red"
+        rc11, out11, err11 = run_cli([
+            "craft-badge", "--logo", str(red_logo), "--out", str(badge_out),
+            "--title", "通用朱红高校徽章", "--motto", "求是创新,致知力行", "--json"
+        ])
+        d11 = json.loads(out11) if rc11 == 0 else {"error": err11}
+        ok_c10 = (
+            rc11 == 0
+            and d11.get("soldermask", {}).get("key") == "red"
+            and d11.get("gold_optimization", {}).get("after", {}).get("enig_free_eligible") is True
+            and Path(d11.get("html_report", "")).exists()
+        )
+        record("CASE-10-V03", "通用流水线：任意朱红校徽自动匹配红油、45° 雕花减金并输出 HTML 看板", ok_c10, {
+            "soldermask": d11.get("soldermask", {}).get("name_cn"),
+            "gold_before_pct": d11.get("gold_optimization", {}).get("before", {}).get("enig_bbox_ratio_pct"),
+            "gold_after_pct": d11.get("gold_optimization", {}).get("after", {}).get("enig_bbox_ratio_pct"),
+            "html_generated": Path(d11.get("html_report", "")).exists(),
+        })
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     sys.exit(0 if summary["failed"] == 0 else 1)
 

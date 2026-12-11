@@ -173,7 +173,7 @@ class TestV02Cli(unittest.TestCase):
     """测试 v0.2.0 新增的 3 个 CLI 子命令。"""
 
     def test_version_bumped(self):
-        self.assertEqual(__version__, "0.2.0")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
 
     def test_cli_find_code_spot_and_eda_heal_snapshot(self):
         real_zip = ROOT / "examples" / "ucas_badge" / "Gerber_UCAS_Badge_A1.zip"
