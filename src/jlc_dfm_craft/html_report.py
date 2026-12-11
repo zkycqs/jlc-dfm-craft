@@ -32,6 +32,7 @@ def _render_simulated_pcb_b64(
     hole_diameter_mm: float,
     board_w_mm: float,
     board_h_mm: float,
+    overlay_silk_png: Optional[str] = None,
 ) -> str:
     """将 1-bit 黑白图层合成为带圆形+挂耳+透空挂孔的逼真 PCB 预览图并编码为 Base64 PNG。"""
     im = Image.open(layer_png_path).convert("L")
@@ -64,6 +65,13 @@ def _render_simulated_pcb_b64(
     rgba = np.zeros((h, w, 4), dtype=np.uint8)
     for c in range(3):
         rgba[:, :, c] = np.where(fg, fg_rgb[c], soldermask_rgb[c])
+    if overlay_silk_png and Path(overlay_silk_png).exists():
+        silk_im = Image.open(overlay_silk_png).convert("L")
+        if silk_im.size != (w, h):
+            silk_im = silk_im.resize((w, h), Image.Resampling.NEAREST)
+        silk_mask = np.asarray(silk_im, dtype=np.uint8) < 128
+        for c, val in enumerate((245, 247, 250)):
+            rgba[:, :, c] = np.where(silk_mask & (~fg), val, rgba[:, :, c])
     rgba[:, :, 3] = alpha
 
     out_im = Image.fromarray(rgba, mode="RGBA")
@@ -83,6 +91,7 @@ def generate_badge_html_report(
     bottom_motto_png: str,
     compare_png: Optional[str],
     out_html: str,
+    top_silk_png: Optional[str] = None,
 ) -> str:
     """生成单文件自包含 HTML 可视化预览与嘉立创报价决策看板。"""
     sm = manifest["soldermask"]
@@ -97,7 +106,8 @@ def generate_badge_html_report(
     ear_r = max(4.0, bh - dia * 0.5 - ear_y)
 
     front_b64 = _render_simulated_pcb_b64(
-        top_gold_png, sm_rgb, (224, 186, 68), dia, ear_r, ear_y, hole_d, bw, bh
+        top_gold_png, sm_rgb, (224, 186, 68), dia, ear_r, ear_y, hole_d, bw, bh,
+        overlay_silk_png=top_silk_png,
     )
     back_b64 = _render_simulated_pcb_b64(
         bottom_motto_png, sm_rgb, (245, 247, 250), dia, ear_r, ear_y, hole_d, bw, bh

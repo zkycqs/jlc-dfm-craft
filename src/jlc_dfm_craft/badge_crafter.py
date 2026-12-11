@@ -121,14 +121,21 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
     gray = np.asarray(comp.convert("L"), dtype=np.uint8)
 
     if has_alpha_bg:
-        # 透明图：不透明且非纯白区域均视为前景（兼容彩色徽章中的白色留白）
+        # 透明图：不透明且非纯白区域为前景；不透明纯白区域作为候选“第3色（顶层白丝印）”
         fg = (alpha >= 128) & (gray < 238)
+        white_inside = (alpha >= 128) & (gray >= 238)
     else:
         # 不透明图：按亮度阈值分离前景（自动兼容浅灰/白底扫描图）
         fg = gray < 225
+        white_inside = np.zeros_like(fg, dtype=bool)
 
     if not fg.any():
         raise ValueError("未能从输入图片中检测到有效前景图形（可能为全白或全透明图片）")
+
+    # 判定是否存在显著的内部第3色纯白区域（占不透明总面积 5%~65%，如剑桥盾徽白色十字）
+    opaque_area = int((alpha >= 128).sum()) if has_alpha_bg else int(fg.sum())
+    white_ratio = int(white_inside.sum()) / max(1, opaque_area)
+    has_top_white_silk = bool(has_alpha_bg and 0.05 <= white_ratio <= 0.65)
 
     # 双色反差自适应分割：针对“深色底 + 亮色纹样”或对半分色纹章（如港中大紫金凤凰盾牌），
     # 自动识别两簇高对比主色，将亮色主纹样设为沉金、嵌套暗色块镂空露出阻焊油墨，同时保留独立细线与外框描边。
@@ -172,12 +179,21 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
                 dtype=np.uint8,
             ) > 127
             outer_rim = fg & (~fg_erode)
-            # 3) 仅对紧邻亮色簇的嵌套暗色区（如盾牌内的深紫底与深紫凤）镂空露出阻焊，
-            #    不紧邻亮色簇的独立暗色元素（如底部丝带与文字）及外轮廓 2px 描边全部保留为沉金
-            light_zone = np.asarray(
-                Image.fromarray((light_mask.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MaxFilter(25)),
-                dtype=np.uint8,
-            ) > 127
+            # 3) 按原图尺寸自适应确定嵌套半径（用 4x 下采样快速膨胀，毫秒级完成）：
+            #    紧邻亮色簇的嵌套暗色区（如红底/紫底）镂空露出阻焊，独立暗色细线及外轮廓描边保留为沉金
+            ds = 4
+            sh = max(16, fg.shape[0] // ds)
+            sw = max(16, fg.shape[1] // ds)
+            k_zone = max(7, int(min(sh, sw) * 0.14) | 1)
+            if k_zone % 2 == 0:
+                k_zone += 1
+            light_small = Image.fromarray((light_mask.astype(np.uint8) * 255), mode="L").resize(
+                (sw, sh), Image.Resampling.NEAREST
+            )
+            light_zone_im = light_small.filter(ImageFilter.MaxFilter(k_zone)).resize(
+                (fg.shape[1], fg.shape[0]), Image.Resampling.NEAREST
+            )
+            light_zone = np.asarray(light_zone_im, dtype=np.uint8) > 127
             fg_refined = light_mask | outer_rim | (dark_mask & (~light_zone))
             if fg_refined.any():
                 fg = fg_refined
@@ -213,11 +229,13 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
     else:
         rec_color = "purple"
 
-    # 紧裁切前景区域
-    ys, xs = np.where(fg)
+    # 紧裁切前景区域（若有第3色纯白区域，联合求包围盒保证三色层坐标 100% 对齐）
+    union_mask = fg | white_inside if has_top_white_silk else fg
+    ys, xs = np.where(union_mask)
     x0, x1 = int(xs.min()), int(xs.max()) + 1
     y0, y1 = int(ys.min()), int(ys.max()) + 1
     cropped_fg = fg[y0:y1, x0:x1]
+    cropped_white = white_inside[y0:y1, x0:x1] if has_top_white_silk else None
     cropped_rgb = comp.crop((x0, y0, x1, y1))
 
     color_info = {
@@ -225,8 +243,10 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
         "dominant_hex": "#{:02X}{:02X}{:02X}".format(*med_rgb),
         "recommended_soldermask": rec_color,
         "recommended_soldermask_cn": JLC_SOLDERMASK_PALETTE[rec_color]["cn"],
+        "bicolor_split_applied": bicolor_split_applied,
+        "tricolor_top_white_silk": has_top_white_silk,
     }
-    return cropped_rgb, cropped_fg, color_info
+    return cropped_rgb, cropped_fg, color_info, cropped_white
 
 
 def _load_cjk_font(size_px: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
@@ -352,8 +372,8 @@ def craft_universal_badge(
     board_origin_x = -r_main
     board_origin_y = board_h - r_main  # DXF 坐标系顶边 Y
 
-    # 2. 读取任意校徽并提取前景 + 主色推荐阻焊颜色
-    cropped_rgb, cropped_fg, color_info = _extract_foreground_and_color(src_p)
+    # 2. 读取任意校徽并提取前景 + 主色推荐阻焊颜色 + 可选第3色（顶层白丝印）
+    cropped_rgb, cropped_fg, color_info, cropped_white = _extract_foreground_and_color(src_p)
     chosen_mask = color_info["recommended_soldermask"] if soldermask == "auto" else soldermask
     if chosen_mask not in JLC_SOLDERMASK_PALETTE:
         chosen_mask = "blue"
@@ -427,6 +447,42 @@ def craft_universal_badge(
         board_origin_x=board_origin_x,
         board_origin_y=board_origin_y,
     )
+
+    # 4.5 可选免费第3色（顶层白丝印层）：如原图存在独立内部纯白区域（如剑桥白十字），
+    # 自动扣除沉金区 0.20mm 安全隔离带（防丝印压焊盘/露铜），输出 02b_TopSilk_White.png
+    top_silk_path: Optional[Path] = None
+    top_silk_align: Optional[Dict[str, Any]] = None
+    if cropped_white is not None:
+        from PIL import ImageFilter
+
+        w_img = Image.fromarray(np.where(cropped_white, 0, 255).astype(np.uint8), mode="L")
+        w_resized = w_img.resize((new_w, new_h), Image.Resampling.NEAREST)
+        raw_white = Image.new("L", (w_px, h_px), 255)
+        raw_white.paste(w_resized, (paste_x, paste_y))
+        white_mask_full = np.asarray(raw_white, dtype=np.uint8) < 128
+
+        # 读取最终沉金图并膨胀 0.20mm 作为丝印禁区，严格遵守 DFM 丝印不压沉金规则
+        gold_final_mask = np.asarray(Image.open(final_gold_path).convert("L"), dtype=np.uint8) < 128
+        pad_px = max(3, int(round(0.20 * px_per_mm)) * 2 + 1)
+        if pad_px % 2 == 0:
+            pad_px += 1
+        gold_keepout = np.asarray(
+            Image.fromarray((gold_final_mask.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MaxFilter(pad_px)),
+            dtype=np.uint8,
+        ) > 127
+        safe_white = white_mask_full & (~gold_keepout)
+        if int(safe_white.sum()) >= 50:
+            top_silk_path = out_p / "02b_TopSilk_White.png"
+            Image.fromarray(np.where(safe_white, 0, 255).astype(np.uint8), mode="L").point(
+                lambda p: 0 if p < 128 else 255, mode="1"
+            ).save(top_silk_path)
+            top_silk_align = compute_tight_alignment(
+                str(top_silk_path),
+                board_width_mm=board_w,
+                board_height_mm=board_h,
+                board_origin_x=board_origin_x,
+                board_origin_y=board_origin_y,
+            )
 
     # 5. 动态生成背面校训底层白丝印图并计算底层精确对齐坐标
     bottom_motto_path = out_p / "03_BottomMotto_Lite.png"
@@ -523,6 +579,21 @@ def craft_universal_badge(
         },
     }
 
+    if top_silk_path is not None and top_silk_align is not None:
+        manifest["eda_import_layers"].insert(
+            3,
+            {
+                "step": 3.5,
+                "layer": "顶层丝印层 (TopSilkLayer · 免费第3色白丝印)",
+                "file": str(top_silk_path.resolve()),
+                "width_mm": top_silk_align["tight_width_mm"],
+                "height_mm": top_silk_align["tight_height_mm"],
+                "start_x_mm": top_silk_align["top_layer_start_x"],
+                "start_y_mm": top_silk_align["top_layer_start_y"],
+                "action": "导入顶层白丝印层（已自动避让沉金 0.20mm 隔离带，零加价实现 3 色物理工艺）",
+            },
+        )
+
     manifest_path = out_p / "05_Manifest_EDA_Coords.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
@@ -534,6 +605,7 @@ def craft_universal_badge(
         bottom_motto_png=str(bottom_motto_path),
         compare_png=str(compare_path) if compare_path.exists() else None,
         out_html=str(report_path),
+        top_silk_png=str(top_silk_path) if top_silk_path is not None else None,
     )
     manifest["manifest_json"] = str(manifest_path.resolve())
     manifest["html_report"] = str(report_path.resolve())
