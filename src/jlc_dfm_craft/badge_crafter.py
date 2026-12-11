@@ -130,8 +130,62 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
     if not fg.any():
         raise ValueError("未能从输入图片中检测到有效前景图形（可能为全白或全透明图片）")
 
+    # 双色反差自适应分割：针对“深色底 + 亮色纹样”或对半分色纹章（如港中大紫金凤凰盾牌），
+    # 自动识别两簇高对比主色，将亮色主纹样设为沉金、嵌套暗色块镂空露出阻焊油墨，同时保留独立细线与外框描边。
+    fg_gray = gray[fg].astype(np.float32)
+    fg_rgb_all = rgb[fg].astype(np.float32)
+    t_split = float(np.median(fg_gray))
+    for _ in range(5):
+        low = fg_gray[fg_gray <= t_split]
+        high = fg_gray[fg_gray > t_split]
+        if len(low) == 0 or len(high) == 0:
+            break
+        t_split = 0.5 * (float(low.mean()) + float(high.mean()))
+
+    dark_mask = fg & (gray <= t_split)
+    light_mask = fg & (gray > t_split)
+    total_fg = int(fg.sum())
+    dark_ratio = int(dark_mask.sum()) / max(1, total_fg)
+    light_ratio = int(light_mask.sum()) / max(1, total_fg)
+
+    bicolor_split_applied = False
+    if dark_ratio >= 0.22 and light_ratio >= 0.22:
+        mu_dark_rgb = rgb[dark_mask].astype(np.float32).mean(axis=0)
+        mu_light_rgb = rgb[light_mask].astype(np.float32).mean(axis=0)
+        rgb_dist = float(np.linalg.norm(mu_light_rgb - mu_dark_rgb))
+        gray_diff = float(gray[light_mask].mean() - gray[dark_mask].mean())
+
+        # 检查两色簇是否紧密嵌套（非独立分开的两个区域）
+        from PIL import ImageFilter
+
+        light_dil = np.asarray(
+            Image.fromarray((light_mask.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MaxFilter(5)),
+            dtype=np.uint8,
+        ) > 127
+        adj_ratio = int((dark_mask & light_dil).sum()) / max(1, int(dark_mask.sum()))
+
+        if rgb_dist >= 95.0 and gray_diff >= 45.0 and adj_ratio >= 0.03:
+            # 1) 保留全部亮色主纹样（沉金）
+            # 2) 保留原图前景外轮廓 2px 精细描边（保住盾牌外框）
+            fg_erode = np.asarray(
+                Image.fromarray((fg.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MinFilter(5)),
+                dtype=np.uint8,
+            ) > 127
+            outer_rim = fg & (~fg_erode)
+            # 3) 仅对紧邻亮色簇的嵌套暗色区（如盾牌内的深紫底与深紫凤）镂空露出阻焊，
+            #    不紧邻亮色簇的独立暗色元素（如底部丝带与文字）及外轮廓 2px 描边全部保留为沉金
+            light_zone = np.asarray(
+                Image.fromarray((light_mask.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MaxFilter(25)),
+                dtype=np.uint8,
+            ) > 127
+            fg_refined = light_mask | outer_rim | (dark_mask & (~light_zone))
+            if fg_refined.any():
+                fg = fg_refined
+                bicolor_split_applied = True
+
     # 提取前景主色（按高饱和度彩色像素中位数估算，自动匹配嘉立创阻焊色）
-    fg_pixels = rgb[fg]
+    # 注意：双色纹章仍使用原始高饱和度像素（如港中大深紫）推荐阻焊色，使阻焊色=原图暗色底！
+    fg_pixels = rgb[dark_mask] if bicolor_split_applied else rgb[fg]
     max_c = fg_pixels.max(axis=1).astype(np.float32)
     min_c = fg_pixels.min(axis=1).astype(np.float32)
     sat = np.where(max_c > 0, (max_c - min_c) / np.maximum(max_c, 1.0), 0.0)
