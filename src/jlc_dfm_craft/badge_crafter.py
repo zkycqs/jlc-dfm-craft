@@ -173,12 +173,16 @@ def _extract_foreground_and_color(logo_path: Path) -> Tuple[Image.Image, np.ndar
 
         if rgb_dist >= 95.0 and gray_diff >= 45.0 and adj_ratio >= 0.03:
             # 1) 保留全部亮色主纹样（沉金）
-            # 2) 保留原图前景外轮廓 2px 精细描边（保住盾牌外框）
-            fg_erode = np.asarray(
-                Image.fromarray((fg.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MinFilter(5)),
+            # 2) 按原图尺寸自适应计算外轮廓描边宽度（确保缩放到 305 DPI 后铜线宽 >= 0.20mm，连续不断线）
+            k_rim = max(7, int(round(max(fg.shape[0], fg.shape[1]) / 90.0)) | 1)
+            if k_rim % 2 == 0:
+                k_rim += 1
+            silhouette = (fg | white_inside) if has_top_white_silk else fg
+            sil_erode = np.asarray(
+                Image.fromarray((silhouette.astype(np.uint8) * 255), mode="L").filter(ImageFilter.MinFilter(k_rim)),
                 dtype=np.uint8,
             ) > 127
-            outer_rim = fg & (~fg_erode)
+            outer_rim = silhouette & (~sil_erode)
             # 3) 按原图尺寸自适应确定嵌套半径（用 4x 下采样快速膨胀，毫秒级完成）：
             #    紧邻亮色簇的嵌套暗色区（如红底/紫底）镂空露出阻焊，独立暗色细线及外轮廓描边保留为沉金
             ds = 4
