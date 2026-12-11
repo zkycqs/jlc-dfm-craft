@@ -13,6 +13,7 @@ from typing import List, Optional
 
 from . import __version__
 from .badge_crafter import craft_universal_badge
+from .benchmark import PRESET_VENDORS, run_multi_model_benchmark
 from .circuit_planner import plan_led_backlight_circuit
 from .code_placer import find_safe_order_code_spots
 from .eda_healer import diagnose_schematic_snapshot, heal_live_schematic
@@ -115,6 +116,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_badge.add_argument("--gold-mode", default="hatch", choices=["hatch", "hatch_cross", "outline"], help="沉金超 20% 时的自动雕花模式")
     p_badge.add_argument("--target-pct", type=float, default=19.0, help="目标免费沉金上限占比 (%)")
     p_badge.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_bench = sub.add_parser("bench", help="多模型厂商同任务兼容性自动评测套件（生成总榜报告）")
+    p_bench.add_argument("--repo-root", default=".", help="项目仓库根目录（默认当前目录）")
+    p_bench.add_argument("--out-md", default=None, help="可选：输出 Markdown 实测报告路径")
+    p_bench.add_argument("--out-json", default=None, help="可选：输出 JSON 原始留痕路径")
+    p_bench.add_argument("--skip-google", action="store_true", help="跳过本地 Google 基准采集")
+    p_bench.add_argument("--vendors", default=None, help="可选：逗号分隔过滤厂商（如 DeepSeek,Tencent）")
+    p_bench.add_argument("--json", action="store_true", help="输出 JSON")
 
     return parser
 
@@ -296,6 +305,28 @@ def main(argv: Optional[List[str]] = None) -> int:
                     f"沉金占比: {result['gold_optimization']['after']['enig_bbox_ratio_pct']:.2f}% | "
                     f"HTML 看板: {result['html_report']}"
                 )
+
+        elif args.command == "bench":
+            selected_vendors = None
+            if args.vendors is not None:
+                wanted = {v.strip().lower() for v in args.vendors.split(",") if v.strip()}
+                selected_vendors = [v for v in PRESET_VENDORS if v["vendor"].lower() in wanted]
+            result = run_multi_model_benchmark(
+                repo_root=args.repo_root,
+                vendors=selected_vendors,
+                include_local_google=not args.skip_google,
+                out_md=args.out_md,
+                out_json=args.out_json,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"多模型实测完成：共测试 {result['total_tested']} 项，"
+                    f"通过独立厂商 {result['passed_vendor_count']} 家（{', '.join(result['passed_vendors'])}）"
+                )
+                if result.get("out_md"):
+                    print(f"已生成报告: {result['out_md']}")
 
         return 0
     except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误
