@@ -62,14 +62,29 @@ jlc-dfm plan-led --vbat 3.0 --vf 2.8 --count 3 --json
   2. 自动放置原理图器件、按网络名连接并标记开关空档 `No Connect`；
   3. 执行 ERC 检查确保 `0 Error`，同步至 PCB 后将元件全部定位至 `BottomLayer` 并仅勾选 `底层` 自动布线。
 
-### 阶段 D：Gerber 拆包 DFM 终检
-导出 Gerber 压缩包后，必须执行自动化体检：
+### 阶段 D：Gerber 拆包 DFM 终检与免费客编寻址
+导出 Gerber 压缩包后，必须执行自动化体检与免费客编背面安全寻址：
 ```bash
 jlc-dfm audit --zip ./output/Gerber_PCB.zip --format md
+jlc-dfm find-code-spot --zip ./output/Gerber_PCB.zip --preview ./output/code_spot.png --json
 ```
 - 校验 `GTL / GTS / GTO / GBO / GKO / DRL` 全部齐全且正常结束（`M02*` / `M30`）；
 - 校验 `GKO` 板框闭合误差与外形尺寸（是否 `≤ 100×100mm`）；
-- 校验 `DRL` 钻孔数量、孔径与坐标（防止机械挂孔漏钻）。
+- 校验 `DRL` 钻孔数量、孔径与坐标（防止机械挂孔漏钻）；
+- 若选择嘉立创免费客编，自动用二维积分图算出避开板边/钻孔/底层丝印的 Top-3 居中安全坐标。
+
+### 阶段 E：超标沉金雕花减金与 `lceda-pro` 原位自修复闭环（v0.2 核心能力）
+1. **沉金面积超 20% 自动雕花减金**：
+   ```bash
+   jlc-dfm optimize-gold --src ./raw/over_gold.png --dst ./output/fixed_gold.png --mode hatch --target-pct 19.0 --compare ./output/compare.png --json
+   ```
+   在保持最小铜线宽 `>= 0.20mm` 前提下，自动将超标实心露铜转为 45° 雕花网纹或双线描金边，一键压入 20% 免费沉金红线。
+2. **嘉立创 EDA V4.1 原理图/BOM 原位自修复**：
+   ```bash
+   jlc-dfm eda-heal --json
+   jlc-dfm eda-heal --apply --json
+   ```
+   自动扫描当前打开工程中的停产料、文创通孔冲突（`--badge-mode`）、扩展库阻容（自动匹配立创基础库节省 ¥18/种 SMT 换料费）与未标 NC 空脚，执行 `SCH_SourcePrimitiveComponent.replace` 与 `SCH_SourcePin.setNoConnect` 后重跑原生 `eda.sch_Drc.check` 复验。
 
 ---
 

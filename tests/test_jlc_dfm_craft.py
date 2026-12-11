@@ -320,7 +320,7 @@ class TestCli(unittest.TestCase):
         return code, buf.getvalue()
 
     def test_version_constant(self) -> None:
-        self.assertEqual(__version__, "0.1.0")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
 
     def test_outline_json(self) -> None:
         code, out = self._run(["outline", "--out", self.dxf, "--json"])

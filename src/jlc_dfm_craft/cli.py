@@ -13,7 +13,10 @@ from typing import List, Optional
 
 from . import __version__
 from .circuit_planner import plan_led_backlight_circuit
+from .code_placer import find_safe_order_code_spots
+from .eda_healer import diagnose_schematic_snapshot, heal_live_schematic
 from .gerber_audit import audit_gerber_zip, format_markdown_report
+from .gold_optimizer import optimize_enig_gold_layer
 from .layer_craft import binarize_for_eda, compute_tight_alignment
 from .outline_gen import generate_badge_outline
 
@@ -71,6 +74,34 @@ def _build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--count", type=int, default=3, help="LED 数量")
     p_plan.add_argument("--radius", type=float, default=22.5, help="主圆半径 (mm)")
     p_plan.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_gold = sub.add_parser("optimize-gold", help="沉金超标自适应雕花减金优化器（压入 20% 免费红线）")
+    p_gold.add_argument("--src", required=True, help="源沉金图层 PNG")
+    p_gold.add_argument("--dst", required=True, help="输出优化后二值 PNG")
+    p_gold.add_argument("--width", type=float, default=45.0, help="板框宽度 (mm)")
+    p_gold.add_argument("--height", type=float, default=52.5, help="板框高度 (mm)")
+    p_gold.add_argument("--mode", choices=["hatch", "hatch_cross", "outline"], default="hatch", help="减金雕花模式")
+    p_gold.add_argument("--target-pct", type=float, default=19.0, help="目标露铜占比上限 (%)")
+    p_gold.add_argument("--min-trace-mm", type=float, default=0.20, help="最小铜线宽约束 (mm)")
+    p_gold.add_argument("--dpi", type=int, default=305, help="输出 DPI")
+    p_gold.add_argument("--force", action="store_true", help="原图未超标也强制生成雕花减金效果")
+    p_gold.add_argument("--compare", default=None, help="可选：输出前后对比预览图 PNG 路径")
+    p_gold.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_code = sub.add_parser("find-code-spot", help="Gerber 背面最大内接空白区免费客编安全寻址")
+    p_code.add_argument("--zip", required=True, help="Gerber ZIP 路径")
+    p_code.add_argument("--code-width", type=float, default=10.0, help="客编框宽度 (mm)")
+    p_code.add_argument("--code-height", type=float, default=1.8, help="客编框高度 (mm)")
+    p_code.add_argument("--top-k", type=int, default=3, help="返回最佳候选数量")
+    p_code.add_argument("--preview", default=None, help="可选：输出背面客编寻址标注图 PNG 路径")
+    p_code.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_heal = sub.add_parser("eda-heal", help="嘉立创 EDA V4.1 官方 CLI 原理图/BOM 制造诊断与原位自修复")
+    p_heal.add_argument("--session", default=None, help="可选：指定 lceda-pro 会话 ID")
+    p_heal.add_argument("--snapshot", default=None, help="可选：离线诊断 JSON 快照路径（无需启动 EDA）")
+    p_heal.add_argument("--apply", action="store_true", help="真机模式：执行原位替换基础库/补标 NC 并重跑 ERC 复验")
+    p_heal.add_argument("--badge-mode", action="store_true", help="启用文创挂件模式（拦截穿正面直插通孔器件）")
+    p_heal.add_argument("--json", action="store_true", help="输出 JSON")
 
     return parser
 
@@ -170,6 +201,66 @@ def main(argv: Optional[List[str]] = None) -> int:
                         f"  {comp['ref']:<5} {comp['type']:<18} "
                         f"({comp['x_mm']:>6.2f}, {comp['y_mm']:>6.2f}) {comp['layer']}"
                     )
+
+        elif args.command == "optimize-gold":
+            result = optimize_enig_gold_layer(
+                args.src,
+                args.dst,
+                board_width_mm=args.width,
+                board_height_mm=args.height,
+                mode=args.mode,
+                target_pct=args.target_pct,
+                min_trace_mm=args.min_trace_mm,
+                target_dpi=args.dpi,
+                force=args.force,
+                compare_image=args.compare,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(result["summary"])
+                print(f"已输出: {result['dst_image']}")
+
+        elif args.command == "find-code-spot":
+            result = find_safe_order_code_spots(
+                args.zip,
+                code_width_mm=args.code_width,
+                code_height_mm=args.code_height,
+                top_k=args.top_k,
+                preview_image=args.preview,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(f"客编安全寻址状态: {result['status']}（共找到 {result['found_count']} 处推荐位）")
+                for i, c in enumerate(result["candidates"], 1):
+                    print(
+                        f"  #{i}: 中心 ({c['center_x_mm']:.2f}, {c['center_y_mm']:.2f})mm，"
+                        f"旋转 {c['angle_deg']}°，安全余量 {c['clearance_mm']:.2f}mm"
+                    )
+
+        elif args.command == "eda-heal":
+            if args.snapshot:
+                with open(args.snapshot, "r", encoding="utf-8") as fh:
+                    snap = json.load(fh)
+                result = diagnose_schematic_snapshot(snap, badge_mode=args.badge_mode)
+                result["mode"] = "offline_snapshot"
+            else:
+                result = heal_live_schematic(
+                    session_id=args.session,
+                    apply_fixes=args.apply,
+                    badge_mode=args.badge_mode,
+                )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"原理图制造体检状态: {result['status']} "
+                    f"(错误 {result['error_count']} / 警告 {result['warning_count']} / "
+                    f"可省 SMT 换料费 ¥{result['estimated_smt_savings_cny']:.0f})"
+                )
+                for iss in result["issues"]:
+                    print(f"  [{iss['severity']}] {iss['designator']}: {iss['message']}")
 
         return 0
     except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误

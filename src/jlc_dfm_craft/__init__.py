@@ -1,3 +1,3 @@
-"""jlc-dfm-craft：面向嘉立创工艺约束的 PCB 异形结构与 DFM 工具链。"""
+"""JLC-DFM Craft：面向嘉立创工艺约束的 PCB 异形文创与 DFM 自修复引擎。"""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

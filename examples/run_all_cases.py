@@ -135,6 +135,88 @@ def main():
             "stderr_head": (err7 or out7)[:160],
         })
 
+        # ---------------- 创新案例 7（v0.2）：超标 45% 沉金自动 45° 雕花减金压入 19% 免费红线 ----------------
+        opt_dst = tmp / "gold_fixed.png"
+        rc8, out8, err8 = run_cli([
+            "optimize-gold", "--src", str(over_gold), "--dst", str(opt_dst),
+            "--mode", "hatch", "--target-pct", "19.0", "--json"
+        ])
+        d8 = json.loads(out8) if rc8 == 0 else {"error": err8}
+        ok_c7 = (
+            rc8 == 0
+            and d8.get("optimized") is True
+            and d8.get("before", {}).get("enig_free_eligible") is False
+            and d8.get("after", {}).get("enig_free_eligible") is True
+            and d8.get("estimated_cost_saved_cny", 0) >= 50
+        )
+        record("CASE-7-V02", "创新闭环：超标沉金自动 45° 雕花减金压入 20% 免费红线并估算省费", ok_c7, {
+            "before_pct": d8.get("before", {}).get("enig_bbox_ratio_pct"),
+            "after_pct": d8.get("after", {}).get("enig_bbox_ratio_pct"),
+            "saved_cny": d8.get("estimated_cost_saved_cny"),
+        })
+
+        # ---------------- 创新案例 8（v0.2）：真实 Gerber 背面最大内接空白区免费客编寻址 ----------------
+        rc9, out9, err9 = run_cli(["find-code-spot", "--zip", str(real_zip), "--json"])
+        d9 = json.loads(out9) if rc9 == 0 else {"error": err9}
+        best_spot = (d9.get("candidates") or [{}])[0]
+        ok_c8 = (
+            rc9 == 0
+            and d9.get("status") == "FOUND"
+            and d9.get("found_count", 0) >= 2
+            and abs(best_spot.get("rel_x_mm", 99)) < 1.0
+            and best_spot.get("clearance_mm", 0) >= 2.0
+        )
+        record("CASE-8-V02", "创新算法：Gerber 背面二维积分图全局寻址免费客编安全居中位", ok_c8, {
+            "found_count": d9.get("found_count"),
+            "best_center_mm": [best_spot.get("center_x_mm"), best_spot.get("center_y_mm")],
+            "clearance_mm": best_spot.get("clearance_mm"),
+        })
+
+        # ---------------- 创新案例 9（v0.2）：原理图/BOM 制造规则诊断（停产/通孔/扩展库省费/NC 安全边界） ----------------
+        snap_path = tmp / "diag_snap.json"
+        snap_payload = {
+            "project": {"uuid": "case9", "friendlyName": "Badge_Check"},
+            "components": [
+                {
+                    "primitiveId": "p1", "designator": "SW1", "name": "SS12D07VG5",
+                    "part_name": "3脚拨动开关 停产", "supplier_id": "C2681573",
+                    "part_class": "Extended Part", "footprint": "SW-TH_SS12D07VG4",
+                    "description": "立式插件开关", "pins": []
+                },
+                {
+                    "primitiveId": "p2", "designator": "R1", "name": "RMC08055.1K1%N",
+                    "part_name": "厚膜电阻 5.1kΩ 0805", "supplier_id": "C269748",
+                    "part_class": "Extended Part", "footprint": "0805",
+                    "description": "0805 5.1K", "pins": []
+                },
+                {
+                    "primitiveId": "p3", "designator": "U2", "name": "NE555P",
+                    "part_name": "NE555", "supplier_id": "C46749",
+                    "part_class": "Basic Part", "footprint": "SOP-8", "description": "Timer",
+                    "pins": [
+                        {"pinId": "p3-7", "number": "7", "name": "DISCH", "connected": False, "noConnected": False},
+                        {"pinId": "p3-8", "number": "8", "name": "VCC", "connected": False, "noConnected": False},
+                    ]
+                }
+            ]
+        }
+        snap_path.write_text(json.dumps(snap_payload, ensure_ascii=False), encoding="utf-8")
+        rc10, out10, err10 = run_cli(["eda-heal", "--snapshot", str(snap_path), "--badge-mode", "--json"])
+        d10 = json.loads(out10) if rc10 == 0 else {"error": err10}
+        found_rules = {x.get("rule") for x in d10.get("issues", [])}
+        ok_c9 = (
+            rc10 == 0
+            and d10.get("status") == "FAIL"
+            and {"EOL_PART", "TH_PIERCE_FRONT", "EXTENDED_PASSIVE_COST", "UNMARKED_NC_PIN", "CRITICAL_FLOATING_PIN"}.issubset(found_rules)
+            and d10.get("estimated_smt_savings_cny", 0) >= 18.0
+        )
+        record("CASE-9-V02", "创新闭环：原理图/BOM 制造体检（停产/通孔/基础库省费/悬空脚区分）", ok_c9, {
+            "status": d10.get("status"),
+            "rules_triggered": sorted(found_rules),
+            "estimated_smt_savings_cny": d10.get("estimated_smt_savings_cny"),
+            "auto_fixable_count": d10.get("auto_fixable_count"),
+        })
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     sys.exit(0 if summary["failed"] == 0 else 1)
 

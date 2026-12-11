@@ -62,7 +62,32 @@ jlc-dfm plan-led --vbat 3.0 --vf 2.8 --count 3 --json
 
 # 4. 对导出的 Gerber 压缩包执行全量 DFM 体检（支持 --format md 或 --json）
 jlc-dfm audit --zip ./examples/ucas_badge/Gerber_UCAS_Badge_A1.zip --format md
+
+# 5. [v0.2 创新] 沉金面积超 20% 时自动 45° 雕花减金（保最小线宽 >=0.20mm）并输出前后对比图
+jlc-dfm optimize-gold --src ./raw/over_gold.png --dst ./out/fixed_gold.png --mode hatch --target-pct 19.0 --compare ./out/compare.png --json
+
+# 6. [v0.2 创新] 二维积分图全局寻址 Gerber 背面免费客编安全落点（自动避开钻孔/丝印/板边）
+jlc-dfm find-code-spot --zip ./examples/ucas_badge/Gerber_UCAS_Badge_A1.zip --preview ./out/code_spot.png --json
+
+# 7. [v0.2 创新] 直连嘉立创 EDA V4.1 官方 CLI 扫描原理图并原位替换基础库/补标 NC 自修复
+jlc-dfm eda-heal --json            # 只读体检与 SMT 换料费省钱报告
+jlc-dfm eda-heal --apply --json    # 一键原位替换基础库 + 补标 NC + 重跑原生 ERC 复验
 ```
+
+---
+
+## 3.5 核心算法实测视觉效果（v0.2 亮点）
+
+### ① 沉金超标自适应 45° 雕花减金优化器（`44.60%` → `18.49%`，一键压入 20% 免费沉金红线）
+![沉金雕花减金对比图](reports/demo_over_gold_compare.png)
+
+### ② Gerber 背面免费客编安全寻址（二维积分图自动命中底部中轴对称黄金位，最小余量 `3.20mm`）
+![免费客编背面安全寻址图](reports/demo_ucas_code_spot.png)
+
+### ③ `lceda-pro` 官方 CLI 原理图原位自修复实测（`NE555_Breathing_LED_6456` 真机闭环）
+- **修复前**：检测到 `R1 / R2 (RMC08055.1K1%N / C269748)` 为扩展库阻容（SMT 贴片将额外收取约 ¥18 换料费）；
+- **执行 `jlc-dfm eda-heal --apply`**：自动调用官方 `SCH_SourcePrimitiveComponent.replace` 将 `R1 / R2` 原位无损替换为立创基础库 **`0805W8F5101T5E (C27834)`**，等待持久化屏障并重跑原生 `eda.sch_Drc.check`；
+- **修复后复验**：`status: PASS`、`error_count: 0`、`warning_count: 0`、`estimated_smt_savings_cny: 0.0`、`native_erc_passed: true`。
 
 ---
 
