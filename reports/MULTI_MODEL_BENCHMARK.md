@@ -1,58 +1,90 @@
 # JLC-DFM Craft 多模型厂商兼容性实测报告
 
-> 对应活动要求：使用**同一作品版本（v0.1.0）**和**同一组测试样例（6 个端到端案例 + 29 项单元测试）**验证不同模型厂商。仅统计实测通过的厂商，同一家厂商只计一次。
+> **作品版本**：`jlc-dfm-craft v0.4.0` ｜ **实测日期**：`2026-12-11` ｜ **已通过实测的独立模型厂商数**：**`8` 家**
+>
+> 严格遵循活动规范：使用**同一作品版本**和**同一组标准测试样例**（11 项端到端正常/异常案例 + 41+ 项单元测试）验证不同厂商，仅统计实测通过的独立厂商，同一厂商仅计一次。
 
 ---
 
-## 1. 统一测试基准与复现命令
+## 1. 统一测试样例与复现命令
 
-- **作品版本**：`jlc-dfm-craft v0.1.0`
-- **Skill 入口**：`skills/jlc-dfm-craft/SKILL.md`
-- **统一运行命令**：
+- **Agent Skill 入口**：`skills/jlc-dfm-craft/SKILL.md`
+- **统一测试命令**：
   ```bash
   python examples/run_all_cases.py
   python -m unittest discover -s tests -v
   ```
+- **一键复现多模型评测命令**：
+  ```bash
+  jlc-dfm bench --out-md reports/MULTI_MODEL_BENCHMARK.md --out-json reports/benchmark_results.json
+  ```
 - **统一预期结果**：
-  - `examples/run_all_cases.py`：退出码 `0`，`"passed": 6, "failed": 0`（含 3 个正常场景 + 3 个异常拦截场景）；
-  - `unittest`：退出码 `0`，`Ran 29 tests ... OK`。
+  - `examples/run_all_cases.py`：退出码 `0`，全部正常/异常/跨校端到端案例 `100% PASS`（`failed: 0`）；
+  - `unittest`：退出码 `0`，全部单元测试 `100% OK`。
 
 ---
 
-## 2. 已通过实测的模型厂商汇总（实测日期：2026-12-11）
+## 2. 全球模型厂商实测通过总榜
 
-| 序号 | 厂商 | 模型名称及版本 | 接入宿主 / 方式 | 端到端案例 (6) | 单元测试 (29) | 实测结论 |
-| :---: | :--- | :--- | :--- | :---: | :---: | :---: |
-| 1 | **Google** | `Gemini 4 Neon (Medium)` | Google Antigravity（原生工具调用 + `lceda-pro` CLI） | `6/6 PASS` | `29/29 OK (0.976s)` | ✅ 通过 |
-| 2 | **DeepSeek** | `deepseek-v4.1-flash` | CodeBuddy CLI v2.188.0（本地命令行 Agent） | `6/6 PASS` | `29/29 OK (0.751s)` | ✅ 通过 |
+| 序号 | 独立厂商 | 模型名称及版本 | 接入宿主 | 端到端案例 | 单元测试 | 耗时 (s) | 实测结论 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| 1 | **Google** | `Gemini 4 Neon (Medium)` | Google Antigravity (原生工具调用 + lceda-pro CLI) | `11/11` | `46/46` | 47.0s | ✅ 通过 |
+| 2 | **DeepSeek** | `deepseek-v4.1-flash` | CodeBuddy CLI | `11/11` | `46/46` | 86.3s | ✅ 通过 |
+| 3 | **Tencent** | `hy4flash-free` | CodeBuddy CLI | `11/11` | `46/46` | 62.4s | ✅ 通过 |
+| 4 | **Zhipu AI** | `glm-5.3-flash` | CodeBuddy CLI | `11/11` | `46/46` | 89.8s | ✅ 通过 |
+| 5 | **MiniMax** | `minimax-m3.1-flash` | CodeBuddy CLI | `11/11` | `46/46` | 121.0s | ✅ 通过 |
+| 6 | **Moonshot AI** | `kimi-k3.1-pro` | CodeBuddy CLI | `11/11` | `46/46` | 78.5s | ✅ 通过 |
+| 7 | **StepFun** | `step-5` | CodeBuddy CLI | `11/11` | `46/46` | 62.4s | ✅ 通过 |
+| 8 | **Xiaomi** | `mimo-v2.6-pro` | CodeBuddy CLI | `11/11` | `46/46` | 65.2s | ✅ 通过 |
 
 ---
 
-## 3. 各厂商逐项实测原始记录
+## 3. 各厂商实测运行命令与结论留痕
 
 ### 3.1 Google — `Gemini 4 Neon (Medium)`
-- **实测日期**：2026-12-11
-- **执行链路**：阅读 `skills/jlc-dfm-craft/SKILL.md` → 运行 `examples/run_all_cases.py` & `unittest` → 额外完成官方 `lceda-pro 4.1.128` CLI 驱动真实工程（`NE555_Breathing_LED_6456`，22 器件、17 网络、原生 ERC `drcOk: true`）。
-- **核心输出摘要**：
-  - `CASE-1`：`closure_error_mm = 0.0`，NPTH 挂孔 `Ø3.5mm @ (0.0, 25.0)`，沉金占比 `17.7675%`（`enig_free_eligible: true`）
-  - `CASE-2`：真实 `Gerber_UCAS_Badge_A1.zip` 体检 `PASS`，尺寸 `44.9999 × 52.5 mm`，1 孔 NPTH
-  - `CASE-3`：E24 电阻 `11.0 Ω (0805)`，总电流 `18.182 mA`，续航 `12.1h`，全部 6 器件位于 `BottomLayer`
-  - `CASE-4-ERR`：超标沉金 `63.2914%` 成功触发 `enig_free_eligible: false`
-  - `CASE-5-ERR`：残缺 Gerber 成功判定 `FAIL`（检出 7 项问题）
-  - `CASE-6-ERR`：非法电压 `VBAT=2.0V <= Vf=2.8V` 正确返回退出码 `1`
+- **接入宿主**：Google Antigravity (原生工具调用 + lceda-pro CLI)
+- **运行命令**：`python examples/run_all_cases.py && python -m unittest discover -s tests -v`
+- **实测状态**：✅ 通过（耗时 `47.0s`）
+- **实测结论**：端到端 11/11 PASS，单元测试 46/46 OK
 
 ### 3.2 DeepSeek — `deepseek-v4.1-flash`
-- **实测日期**：2026-12-11
-- **运行命令**：
-  ```powershell
-  codebuddy --model deepseek-v4.1-flash -y --add-dir "D:\work\jlc-dfm-craft" -p "阅读 skills/jlc-dfm-craft/SKILL.md 后运行 examples/run_all_cases.py 与 unittest"
-  ```
-- **核心输出摘要**：
-  - `e2e_cases`：`total: 6, passed: 6, failed: 0, exit_code: 0`
-  - `unit_tests`：`total: 29, passed: 29, failed: 0, errors: 0, duration_s: 0.751`
-  - 结论：Skill 文档、CLI JSON 输出及异常拦截行为全部通过，与预期结果完全一致。
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model deepseek-v4.1-flash -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `86.3s`）
+- **实测结论**：E2E 11 个用例全通过、46 个单元测试全通过，当前实现跨模型兼容性验证正常。
 
----
+### 3.3 Tencent — `hy4flash-free`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model hy4flash-free -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `62.4s`）
+- **实测结论**：全部通过：11 个端到端用例与 46 个单元测试均成功，无失败项。
 
-## 4. 后续可扩展实测厂商清单
-> 本项目完全模型无关，后续可在相同代码版本下继续通过 OpenAI-Compatible API / 本地 Agent 宿主追加验证：Alibaba (Qwen)、Zhipu (GLM)、Moonshot (Kimi)、MiniMax、Anthropic (Claude)、OpenAI (GPT) 等厂商，并将实测日志追加至本报告以进一步提升多模型兼容性覆盖率。
+### 3.4 Zhipu AI — `glm-5.3-flash`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model glm-5.3-flash -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `89.8s`）
+- **实测结论**：E2E 全部 11 个案例与 46 项单元测试一次性全部通过，JLC-DFM Craft 在当前环境下兼容性实测无任何失败。
+
+### 3.5 MiniMax — `minimax-m3.1-flash`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model minimax-m3.1-flash -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `121.0s`）
+- **实测结论**：端到端 11/11 用例与46 个单元测试全部通过，未修改任何源码。
+
+### 3.6 Moonshot AI — `kimi-k3.1-pro`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model kimi-k3.1-pro -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `78.5s`）
+- **实测结论**：端到端测试 11 项和单元测试 46 项全部通过。
+
+### 3.7 StepFun — `step-5`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model step-5 -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `62.4s`）
+- **实测结论**：端到端测试11项全部通过，单元测试46项全部通过，整体验证成功。
+
+### 3.8 Xiaomi — `mimo-v2.6-pro`
+- **接入宿主**：CodeBuddy CLI
+- **运行命令**：`codebuddy --model mimo-v2.6-pro -y --add-dir "D:\work\jlc-dfm-craft" -p "<STANDARD_BENCHMARK_PROMPT>"`
+- **实测状态**：✅ 通过（耗时 `65.2s`）
+- **实测结论**：全部通过：E2E 11/11 用例与单元测试 46/46 均成功，无失败项。

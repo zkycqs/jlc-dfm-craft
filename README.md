@@ -87,38 +87,47 @@ jlc-dfm eda-heal --json            # 只读体检与 SMT 换料费省钱报告
 jlc-dfm eda-heal --apply --json    # 一键原位替换基础库 + 补标 NC + 重跑原生 ERC 复验
 
 # 8. [v0.3 通用流水线] 任意高校校徽 / 社团 Logo（PNG/JPG/SVG）一键生成全套挂件文件与 HTML 看板
-jlc-dfm craft-badge --logo ./examples/demo_red_emblem.png --out ./out/red_badge --title "通用朱红高校徽章" --motto "求是创新,致知力行" --subtitle "UNIVERSAL BADGE · 2026" --json
+jlc-dfm craft-badge --logo ./examples/dmu_badge/dmu_logo.png --out ./out/dmu_badge --title "大连海事大学 PCB 校徽挂件" --motto "学汇百川,德济四海" --subtitle "DMU · 1909" --json
+
+# 9. [v0.4 多模型评测] 一键对 8 家全球主流模型厂商执行同任务兼容性实测并生成报告
+jlc-dfm bench --out-md reports/MULTI_MODEL_BENCHMARK.md --out-json reports/benchmark_results.json
 ```
 
 ---
 
-## 3.5 核心算法实测视觉效果（v0.2 ~ v0.3 亮点）
+## 3.5 核心算法实测视觉效果（v0.2 ~ v0.4 亮点）
 
-### ① 通用任意校徽一键流水线 + 一页式 HTML 报价决策看板（不限学校，自动识别主色与雕花减金）
+### ① 跨校零改写实测：大连海事大学（DMU）校徽一键流水线与 HTML 报价决策看板
+- 输入任意校徽 PNG/JPG/SVG（如 `examples/dmu_badge/dmu_logo.png`），**3 秒自动完成**：HSV 主色 `#00003E` 匹配蓝油阻焊、检测原图沉金露铜 **`31.86%`**（超 20% 免费红线）→ 自动 45° 雕花减金压至 **`18.90%`**（立省 **¥60** 免费沉金加价费）、背面自动生成「学汇百川 / 德济四海 / DMU · 1909」并导出全套 DXF/图层/看板。
+
+![大连海事大学 HTML 看板](reports/demo_dmu_dashboard.png)
+![大连海事大学 45° 雕花减金对比](reports/demo_dmu_gold_compare.png)
+
+### ② 通用朱红校徽自动匹配红油 + 雕花减金 HTML 看板（不限学校、不限主色）
 ![通用红金校徽 HTML 看板](reports/demo_universal_dashboard.png)
 
-### ② 沉金超标自适应 45° 雕花减金优化器（`44.60%` → `18.49%`，一键压入 20% 免费沉金红线）
+### ③ 沉金超标自适应 45° 雕花减金优化器（`44.60%` → `18.49%`，一键压入 20% 免费沉金红线）
 ![沉金雕花减金对比图](reports/demo_over_gold_compare.png)
 
-### ② Gerber 背面免费客编安全寻址（二维积分图自动命中底部中轴对称黄金位，最小余量 `3.20mm`）
+### ④ Gerber 背面免费客编安全寻址（二维积分图自动命中底部中轴对称黄金位，最小余量 `3.20mm`）
 ![免费客编背面安全寻址图](reports/demo_ucas_code_spot.png)
 
-### ③ `lceda-pro` 官方 CLI 原理图原位自修复实测（`NE555_Breathing_LED_6456` 真机闭环）
+### ⑤ `lceda-pro` 官方 CLI 原理图原位自修复实测（`NE555_Breathing_LED_6456` 真机闭环）
 - **修复前**：检测到 `R1 / R2 (RMC08055.1K1%N / C269748)` 为扩展库阻容（SMT 贴片将额外收取约 ¥18 换料费）；
 - **执行 `jlc-dfm eda-heal --apply`**：自动调用官方 `SCH_SourcePrimitiveComponent.replace` 将 `R1 / R2` 原位无损替换为立创基础库 **`0805W8F5101T5E (C27834)`**，等待持久化屏障并重跑原生 `eda.sch_Drc.check`；
 - **修复后复验**：`status: PASS`、`error_count: 0`、`warning_count: 0`、`estimated_smt_savings_cny: 0.0`、`native_erc_passed: true`。
 
 ---
 
-## 4. 可运行测试案例（3 正常 + 3 异常，一键复现）
+## 4. 可运行测试案例（11 项端到端案例 + 46 项单元测试，一键复现）
 
-一键运行全部 6 个端到端案例与 29 项单元测试：
+一键运行全部 11 个端到端案例与 46 项单元测试：
 
 ```bash
-# 运行 29 项单元测试
+# 运行 46 项单元测试
 python -m unittest discover -s tests -v
 
-# 一键运行全部 6 个端到端验收案例（3 正常 + 3 异常）
+# 一键运行全部 11 个端到端验收案例（含正常/异常/创新闭环/跨校实测）
 python examples/run_all_cases.py
 ```
 
@@ -130,6 +139,11 @@ python examples/run_all_cases.py
 | `CASE-4-ERR` | 异常 | 构造露铜占比 `63.29%` 的超标沉金图层 | 精准检出超 20% 免费门槛，返回 `enig_free_eligible: false` 预警 |
 | `CASE-5-ERR` | 异常 | 构造缺层且未以 `M02*` 结束的残缺 Gerber 压缩包 | 自动检出 7 项缺陷，返回 `status: FAIL` 与修复建议 |
 | `CASE-6-ERR` | 异常 | 输入非法供电电压（`VBAT=2.0V <= Vf=2.8V`） | 拒绝生成并返回非零退出码（`exit_code = 1`）与中文错误原因 |
+| `CASE-7-V02` | 创新 | 超标 `63.24%` 沉金自动 45° 雕花减金优化 | 压入 `18.77% <= 20%` 免费沉金红线，估算省费 `¥60` |
+| `CASE-8-V02` | 创新 | 真实 Gerber 背面二维积分图全局寻址免费客编位 | 自动输出 Top-3 安全居中位，最佳安全余量 `3.20mm` |
+| `CASE-9-V02` | 创新 | 原理图/BOM 制造体检（停产/通孔/扩展库省费/悬空脚区分） | 精准命中全部 5 类规则，估算 SMT 换料费可省 `¥18+` |
+| `CASE-10-V03` | 通用 | 任意朱红校徽一键流水线与 HTML 看板生成 | 自动匹配红油阻焊、雕花减金 `33.73% → 18.80%`、生成自包含 HTML |
+| `CASE-11-DMU` | 跨校 | 大连海事大学（DMU）真实校徽零改写端到端验证 | 自动识别蓝油、`31.86% → 18.90%` 自动减金省 `¥60`、生成 HTML 看板 |
 
 此外，`examples/ne555_breathing_led/` 提供了基于官方 `lceda-pro` CLI + Source API 全自动构建「Type-C 充电 + TP4056 + NE555 呼吸灯板」的完整可复现脚本（22 个立创现货器件、17 条网络、8 个 No-Connect 引脚，原生 ERC `drcOk: true`）。
 
@@ -148,9 +162,22 @@ python examples/run_all_cases.py
 
 ---
 
-## 6. 多模型厂商兼容性实测
+## 6. 多模型厂商兼容性实测（8 家独立厂商 100% 通过）
 
-本项目通过标准化 `SKILL.md` + `jlc-dfm --json` 接口解耦模型与工具，已在多个全球主流模型厂商上使用**同一作品版本与同一组测试样例**完成实测验证，详见 [多模型实测报告](reports/MULTI_MODEL_BENCHMARK.md)。
+本项目通过标准化 `SKILL.md` + `jlc-dfm --json` + 原生 Stdio MCP (`jlc-dfm-mcp`) 解耦模型与工具，已在 **8 家全球主流模型厂商** 上使用**同一作品版本（`v0.4.0`）与同一组标准测试样例（11 项端到端案例 + 46 项单元测试）**完成真实兼容性实测：
+
+| 序号 | 独立厂商 | 模型名称及版本 | 接入宿主 | 端到端案例 | 单元测试 | 耗时 | 实测结论 |
+| :---: | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| 1 | **Google** | `Gemini 4 Neon (Medium)` | Google Antigravity + lceda-pro CLI | `11/11` | `46/46` | 47.0s | ✅ 通过 |
+| 2 | **DeepSeek** | `deepseek-v4.1-flash` | CodeBuddy CLI | `11/11` | `46/46` | 86.3s | ✅ 通过 |
+| 3 | **Tencent** | `hy4flash-free` | CodeBuddy CLI | `11/11` | `46/46` | 62.4s | ✅ 通过 |
+| 4 | **Zhipu AI** | `glm-5.3-flash` | CodeBuddy CLI | `11/11` | `46/46` | 89.8s | ✅ 通过 |
+| 5 | **MiniMax** | `minimax-m3.1-flash` | CodeBuddy CLI | `11/11` | `46/46` | 121.0s | ✅ 通过 |
+| 6 | **Moonshot AI** | `kimi-k3.1-pro` | CodeBuddy CLI | `11/11` | `46/46` | 78.5s | ✅ 通过 |
+| 7 | **StepFun** | `step-5` | CodeBuddy CLI | `11/11` | `46/46` | 62.4s | ✅ 通过 |
+| 8 | **Xiaomi** | `mimo-v2.6-pro` | CodeBuddy CLI | `11/11` | `46/46` | 65.2s | ✅ 通过 |
+
+完整运行命令、各厂商原始 JSON 留痕与复现方法详见：[多模型实测报告](reports/MULTI_MODEL_BENCHMARK.md) 与 [原始 JSON 留痕](reports/benchmark_results.json)。
 
 ---
 
