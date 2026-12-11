@@ -17,10 +17,12 @@ from .benchmark import PRESET_VENDORS, run_multi_model_benchmark
 from .circuit_planner import plan_led_backlight_circuit
 from .code_placer import find_safe_order_code_spots
 from .eda_healer import diagnose_schematic_snapshot, heal_live_schematic
+from .geo_dfm import run_geometry_dfm
 from .gerber_audit import audit_gerber_zip, format_markdown_report
 from .gold_optimizer import optimize_enig_gold_layer
 from .layer_craft import binarize_for_eda, compute_tight_alignment
 from .outline_gen import generate_badge_outline
+from .pcb_builder import build_live_pcb_in_lceda, build_pcb_blueprint
 
 
 def _print_json(data: dict) -> None:
@@ -124,6 +126,23 @@ def _build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--skip-google", action="store_true", help="跳过本地 Google 基准采集")
     p_bench.add_argument("--vendors", default=None, help="可选：逗号分隔过滤厂商（如 DeepSeek,Tencent）")
     p_bench.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_pcb = sub.add_parser("pcb-build", help="嘉立创 EDA V4.1 官方 CLI 真机全自动 PCB 落图 + 原生 DRC + 导出 Gerber 闭环")
+    p_pcb.add_argument("--out", required=True, help="输出目录（保存脚本与导出 Gerber ZIP）")
+    p_pcb.add_argument("--name", default="JLC_DFM_AutoBadge_PCB", help="PCB 工程名称")
+    p_pcb.add_argument("--diameter", type=float, default=45.0, help="主板圆直径 (mm)")
+    p_pcb.add_argument("--motto", default="JLC-DFM CRAFT", help="底层丝印文字")
+    p_pcb.add_argument("--subtitle", default="AUTO PCB 2026", help="底层落款文字")
+    p_pcb.add_argument("--dry-run", action="store_true", help="仅离线生成蓝图（不连接嘉立创 EDA 客户端）")
+    p_pcb.add_argument("--no-new-project", action="store_true", help="在当前已打开的 PCB 画布直接写入，不新建工程")
+    p_pcb.add_argument("--session", default=None, help="可选：指定 lceda-pro 会话 ID")
+    p_pcb.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_geo = sub.add_parser("geo-dfm", help="几何级真 DFM 体检（铜/丝印/钻孔到板边、丝印压焊盘、最小孔/线宽 + 红圈热点图）")
+    p_geo.add_argument("--zip", required=True, help="Gerber ZIP 路径")
+    p_geo.add_argument("--annotate", default=None, help="可选：输出红圈违规热点标注图 PNG 路径")
+    p_geo.add_argument("--px-per-mm", type=float, default=20.0, help="光栅几何网格精度（像素/mm，默认 20 即 0.05mm/px）")
+    p_geo.add_argument("--json", action="store_true", help="输出 JSON")
 
     return parser
 
@@ -327,6 +346,58 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
                 if result.get("out_md"):
                     print(f"已生成报告: {result['out_md']}")
+
+        elif args.command == "pcb-build":
+            if args.dry_run:
+                result = build_pcb_blueprint(
+                    project_name=args.name,
+                    diameter_mm=args.diameter,
+                    motto=args.motto,
+                    subtitle=args.subtitle,
+                )
+            else:
+                result = build_live_pcb_in_lceda(
+                    out_dir=args.out,
+                    project_name=args.name,
+                    diameter_mm=args.diameter,
+                    motto=args.motto,
+                    subtitle=args.subtitle,
+                    create_new_project=not args.no_new_project,
+                    session_id=args.session,
+                )
+            if args.json:
+                _print_json(result)
+            else:
+                if args.dry_run:
+                    print(
+                        f"已生成离线 PCB 落图蓝图: {result['project_name']} "
+                        f"({result['board_size_mm']['width_mm']}×{result['board_size_mm']['height_mm']}mm, "
+                        f"顶点 {result['outline_vertex_count']})"
+                    )
+                else:
+                    drc = result.get("native_pcb_drc") or {}
+                    print(
+                        f"真机 PCB 落图完成: project={result.get('project_uuid')} | "
+                        f"原生 PCB DRC={'PASS(0违规)' if drc.get('passed') else 'FAIL'} | "
+                        f"Gerber={result.get('gerber_zip_path')}"
+                    )
+
+        elif args.command == "geo-dfm":
+            result = run_geometry_dfm(
+                zip_path=args.zip,
+                annotate_image=args.annotate,
+                px_per_mm=args.px_per_mm,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"几何级真 DFM 结果: {result['status']} "
+                    f"(FAIL {result['fail_count']} / WARN {result['warn_count']} / "
+                    f"精度 {result['grid_resolution_mm']} mm/px)"
+                )
+                for i, v in enumerate(result["violations"], 1):
+                    print(f"  #{i} [{v['severity']}] {v['rule']} @ {v.get('location_mm')}: {v['message']}")
 
         return 0
     except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误

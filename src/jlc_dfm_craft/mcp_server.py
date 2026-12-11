@@ -18,10 +18,12 @@ from .badge_crafter import craft_universal_badge
 from .circuit_planner import plan_led_backlight_circuit
 from .code_placer import find_safe_order_code_spots
 from .eda_healer import diagnose_schematic_snapshot, heal_live_schematic
+from .geo_dfm import run_geometry_dfm
 from .gerber_audit import audit_gerber_zip
 from .gold_optimizer import optimize_enig_gold_layer
 from .layer_craft import binarize_for_eda, compute_tight_alignment
 from .outline_gen import generate_badge_outline
+from .pcb_builder import build_live_pcb_in_lceda
 
 SUPPORTED_PROTOCOL_VERSION = "2025-03-26"
 
@@ -134,6 +136,35 @@ TOOLS_SPEC: List[Dict[str, Any]] = [
             "required": ["image_path"],
         },
     },
+    {
+        "name": "jlc_pcb_build_live",
+        "description": "直连嘉立创 EDA V4.1 官方 CLI 全自动新建 PCB 工程、写入闭合板框/NPTH挂孔/底层丝印、运行原生 PCB DRC 并一键导出生产级 Gerber ZIP 闭环复验。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "out_dir": {"type": "string", "description": "输出目录（保存脚本与导出的 Gerber ZIP）"},
+                "project_name": {"type": "string", "default": "JLC_DFM_AutoBadge_PCB"},
+                "diameter_mm": {"type": "number", "default": 45.0},
+                "motto": {"type": "string", "default": "JLC-DFM CRAFT"},
+                "subtitle": {"type": "string", "default": "AUTO PCB 2026"},
+                "create_new_project": {"type": "boolean", "default": True},
+            },
+            "required": ["out_dir"],
+        },
+    },
+    {
+        "name": "jlc_geo_dfm",
+        "description": "对 Gerber 压缩包执行几何级真 DFM 体检（铜/丝印/钻孔到板边安全距、丝印压焊盘/开窗、最小钻孔直径、最小走线宽），并输出带红圈坐标定位的违规热点标注图 PNG。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "zip_path": {"type": "string", "description": "Gerber ZIP 文件路径"},
+                "annotate_image": {"type": "string", "description": "可选：红圈违规热点标注图输出 PNG 路径"},
+                "px_per_mm": {"type": "number", "default": 20.0},
+            },
+            "required": ["zip_path"],
+        },
+    },
 ]
 
 
@@ -147,6 +178,8 @@ def _dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "jlc_plan_led_circuit": lambda a: plan_led_backlight_circuit(**a),
         "jlc_eda_heal_live": lambda a: heal_live_schematic(**a),
         "jlc_align_layer": lambda a: compute_tight_alignment(**a),
+        "jlc_pcb_build_live": lambda a: build_live_pcb_in_lceda(**a),
+        "jlc_geo_dfm": lambda a: run_geometry_dfm(**a),
     }
     if name not in handlers:
         raise ValueError(f"未知 MCP 工具: {name}")
