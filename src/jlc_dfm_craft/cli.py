@@ -1,0 +1,181 @@
+"""命令行入口：jlc-dfm 子命令集合。
+
+所有子命令均支持 --json，便于 AI Agent 直接解析结构化结果；
+人类可读输出保持精简，Markdown 报告用于人工复核。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from typing import List, Optional
+
+from . import __version__
+from .circuit_planner import plan_led_backlight_circuit
+from .gerber_audit import audit_gerber_zip, format_markdown_report
+from .layer_craft import binarize_for_eda, compute_tight_alignment
+from .outline_gen import generate_badge_outline
+
+
+def _print_json(data: dict) -> None:
+    """以标准 JSON 输出结果（中文不转义，缩进 2 空格）。"""
+    print(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    """构造 argparse 解析器与全部子命令。"""
+    parser = argparse.ArgumentParser(
+        prog="jlc-dfm",
+        description="面向嘉立创工艺约束的 PCB 异形结构/文创 DFM 工具链",
+    )
+    parser.add_argument("--version", action="version", version=f"jlc-dfm {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_outline = sub.add_parser("outline", help="生成主圆+挂耳的单环闭合板框 DXF")
+    p_outline.add_argument("--out", required=True, help="输出 DXF 路径")
+    p_outline.add_argument("--diameter", type=float, default=45.0, help="主板圆直径 (mm)")
+    p_outline.add_argument("--ear-radius", type=float, default=5.0, help="挂耳圆半径 (mm)")
+    p_outline.add_argument("--ear-offset-y", type=float, default=25.0, help="挂耳圆心 Y 偏移 (mm)")
+    p_outline.add_argument("--hole-diameter", type=float, default=3.5, help="挂耳钻孔直径 (mm)")
+    p_outline.add_argument("--fillet-radius", type=float, default=3.0, help="外切过渡圆角半径 (mm)")
+    p_outline.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_align = sub.add_parser("align", help="计算图片紧包围盒与图层对齐坐标")
+    p_align.add_argument("--image", required=True, help="图片路径")
+    p_align.add_argument("--width", type=float, default=45.0, help="板框宽度 (mm)")
+    p_align.add_argument("--height", type=float, default=52.5, help="板框高度 (mm)")
+    p_align.add_argument("--origin-x", type=float, default=-22.5, help="板框左上角 X (mm)")
+    p_align.add_argument("--origin-y", type=float, default=30.0, help="板框左上角 Y (mm)")
+    p_align.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_bin = sub.add_parser("binarize", help="按目标 DPI 缩放并二值化图片")
+    p_bin.add_argument("--src", required=True, help="源图片路径")
+    p_bin.add_argument("--dst", required=True, help="输出 PNG 路径")
+    p_bin.add_argument("--dpi", type=int, default=305, help="目标 DPI")
+    p_bin.add_argument("--width", type=float, default=45.0, help="板框宽度 (mm)")
+    p_bin.add_argument("--height", type=float, default=52.5, help="板框高度 (mm)")
+    p_bin.add_argument("--threshold", type=int, default=140, help="二值化阈值 (0-255)")
+    p_bin.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_audit = sub.add_parser("audit", help="Gerber ZIP 制造就绪体检")
+    p_audit.add_argument("--zip", required=True, help="Gerber ZIP 路径")
+    p_audit.add_argument("--format", choices=["json", "md"], default="md", help="报告格式")
+    p_audit.add_argument("--max-free-size", type=float, default=100.0, help="免费打样尺寸上限 (mm)")
+    p_audit.add_argument("--json", action="store_true", help="等价于 --format json")
+
+    p_plan = sub.add_parser("plan-led", help="规划 CR2032 LED 背光电路与背面布局")
+    p_plan.add_argument("--vbat", type=float, default=3.0, help="电池电压 (V)")
+    p_plan.add_argument("--vf", type=float, default=2.8, help="LED 正向压降 (V)")
+    p_plan.add_argument("--current", type=float, default=6.0, help="单颗 LED 目标电流 (mA)")
+    p_plan.add_argument("--count", type=int, default=3, help="LED 数量")
+    p_plan.add_argument("--radius", type=float, default=22.5, help="主圆半径 (mm)")
+    p_plan.add_argument("--json", action="store_true", help="输出 JSON")
+
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """CLI 主函数，返回进程退出码。"""
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command == "outline":
+            result = generate_badge_outline(
+                args.out,
+                diameter_mm=args.diameter,
+                ear_radius_mm=args.ear_radius,
+                ear_offset_y_mm=args.ear_offset_y,
+                hole_diameter_mm=args.hole_diameter,
+                fillet_radius_mm=args.fillet_radius,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(f"已生成板框: {result['dxf_path']}")
+                print(
+                    f"尺寸 {result['width_mm']:.2f} × {result['height_mm']:.2f} mm，"
+                    f"顶点 {result['vertex_count']}，闭合误差 {result['closure_error_mm']:.6f} mm"
+                )
+
+        elif args.command == "align":
+            result = compute_tight_alignment(
+                args.image,
+                board_width_mm=args.width,
+                board_height_mm=args.height,
+                board_origin_x=args.origin_x,
+                board_origin_y=args.origin_y,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"紧包围盒 {result['tight_width_mm']:.3f} × {result['tight_height_mm']:.3f} mm"
+                )
+                print(
+                    f"顶层起点 ({result['top_layer_start_x']:.3f}, {result['top_layer_start_y']:.3f})，"
+                    f"底层起点 ({result['bottom_layer_start_x']:.3f}, {result['bottom_layer_start_y']:.3f})"
+                )
+                print(
+                    f"墨迹占比 {result['enig_bbox_ratio_pct']:.2f}%，"
+                    f"ENIG 免加价资格: {'是' if result['enig_free_eligible'] else '否'}"
+                )
+
+        elif args.command == "binarize":
+            result = binarize_for_eda(
+                args.src,
+                args.dst,
+                target_dpi=args.dpi,
+                board_width_mm=args.width,
+                board_height_mm=args.height,
+                threshold=args.threshold,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"已输出 {result['output_path']}（{result['pixel_width']}×{result['pixel_height']} px，"
+                    f"{result['file_bytes']} 字节）"
+                )
+
+        elif args.command == "audit":
+            result = audit_gerber_zip(args.zip, max_free_size_mm=args.max_free_size)
+            if args.json or args.format == "json":
+                _print_json(result)
+            else:
+                print(format_markdown_report(result))
+
+        elif args.command == "plan-led":
+            result = plan_led_backlight_circuit(
+                vbat_v=args.vbat,
+                led_vf_v=args.vf,
+                target_current_ma=args.current,
+                led_count=args.count,
+                board_radius_mm=args.radius,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"限流电阻: 理论 {result['resistor_ohm_theoretical']:.2f}Ω，"
+                    f"选用 E24 {result['resistor_ohm_e24']:g}Ω（{result['resistor_package']}）"
+                )
+                print(
+                    f"总电流 {result['total_current_ma']:.2f} mA，"
+                    f"CR2032 理论续航 {result['runtime_hours']:.1f} 小时"
+                )
+                for comp in result["components"]:
+                    print(
+                        f"  {comp['ref']:<5} {comp['type']:<18} "
+                        f"({comp['x_mm']:>6.2f}, {comp['y_mm']:>6.2f}) {comp['layer']}"
+                    )
+
+        return 0
+    except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误
+        print(f"错误: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

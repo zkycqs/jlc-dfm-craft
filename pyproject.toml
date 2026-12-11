@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jlc-dfm-craft"
+version = "0.1.0"
+description = "面向嘉立创工艺约束的 PCB 异形结构/文创与制造就绪 DFM 自动化工具链"
+requires-python = ">=3.10"
+dependencies = ["Pillow>=9.0"]
+
+[project.scripts]
+jlc-dfm = "jlc_dfm_craft.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
