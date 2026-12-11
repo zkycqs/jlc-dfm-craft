@@ -19,6 +19,8 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 from PIL import Image, ImageDraw
 
+from .pcb_builder import sample_outline_mm
+
 
 def _render_simulated_pcb_b64(
     layer_png_path: str,
@@ -36,7 +38,7 @@ def _render_simulated_pcb_b64(
     w, h = im.size
     fg = np.asarray(im, dtype=np.uint8) < 128
 
-    # 构建板形 Alpha 遮罩（主圆 + 挂耳 + 透空挂孔）
+    # 使用与真实 DXF / 真机 PCB 100% 一致的精确外切圆角闭合多边形作为板形 Alpha 遮罩
     px_per_mm = w / board_w_mm
     r_main = diameter_mm * 0.5
     cx = w * 0.5
@@ -45,11 +47,15 @@ def _render_simulated_pcb_b64(
 
     mask_im = Image.new("L", (w, h), 0)
     mdraw = ImageDraw.Draw(mask_im)
-    mdraw.ellipse([cx - r_main * px_per_mm, cy - r_main * px_per_mm, cx + r_main * px_per_mm, cy + r_main * px_per_mm], fill=255)
-    mdraw.ellipse([cx - ear_radius_mm * px_per_mm, ear_cy - ear_radius_mm * px_per_mm, cx + ear_radius_mm * px_per_mm, ear_cy + ear_radius_mm * px_per_mm], fill=255)
-    # 衔接颈部矩形补齐圆角过渡视觉
-    neck_hw = (ear_radius_mm + 1.2) * px_per_mm
-    mdraw.rectangle([cx - neck_hw, ear_cy, cx + neck_hw, cy - (r_main - 2.5) * px_per_mm], fill=255)
+    outline_pts_mm = sample_outline_mm(
+        diameter_mm=diameter_mm,
+        ear_radius_mm=ear_radius_mm,
+        ear_offset_y_mm=ear_offset_y_mm,
+        fillet_radius_mm=3.0,
+        step_deg=1.0,
+    )
+    outline_pts_px = [(cx + x_mm * px_per_mm, cy - y_mm * px_per_mm) for x_mm, y_mm in outline_pts_mm]
+    mdraw.polygon(outline_pts_px, fill=255)
     # 挖空顶部机械挂孔
     r_hole = (hole_diameter_mm * 0.5) * px_per_mm
     mdraw.ellipse([cx - r_hole, ear_cy - r_hole, cx + r_hole, ear_cy + r_hole], fill=0)
