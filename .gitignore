@@ -6,3 +6,4 @@ build/
 .venv/
 _cb_*.json
 .pytest_cache/
+video/

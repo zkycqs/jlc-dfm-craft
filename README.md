@@ -4,6 +4,8 @@
 
 **JLC-DFM Craft** 是一套面向 **嘉立创 EDA 专业版（V4.1+）** 与 **嘉立创真实制造工艺约束** 的模型无关（Model-Agnostic）Agent Skill 与自动化 DFM 工具链，打通从 **“创意矢量 / 轻量电路需求 → 嘉立创 EDA 专业版落图 → 工艺红线校验 → Gerber 拆包体检”** 的全流程闭环。
 
+![6 校全形态全阻焊色系一键出板实测展板](reports/demo_multi_school_showcase.png)
+
 ---
 
 ## 1. 场景与工程痛点
