@@ -312,6 +312,27 @@ def main():
             "hotspot_image_generated": adv_png.exists(),
         })
 
+        # ---------------- 交互式 3D 物理仿真案例 14（v0.6）：360° WebGL 3D PCB 仿真 + 4 层免费物理浮雕 ----------------
+        sim_html = tmp / "ucas_3d_relief.html"
+        rc16, out16, err16 = run_cli([
+            "preview-3d", "--top-gold", str(src_png), "--out", str(sim_html),
+            "--soldermask", "blue", "--ear-radius", "3.8", "--relief", "--json"
+        ])
+        d16 = json.loads(out16) if rc16 == 0 else {"error": err16}
+        ok_c14 = (
+            rc16 == 0
+            and sim_html.exists()
+            and d16.get("enig_free_eligible") is True
+            and d16.get("gold_ratio_pct", 99) < 12.0
+            and d16.get("relief_copper_pct", 0) > 5.0
+        )
+        record("CASE-14-3D-SIM", "3D 物理仿真：一键生成 360° WebGL 交互式 3D PCB 仿真与 4 层免费浮雕拆解", ok_c14, {
+            "gold_ratio_pct": d16.get("gold_ratio_pct"),
+            "relief_copper_pct": d16.get("relief_copper_pct"),
+            "html_bytes": d16.get("html_bytes"),
+            "enig_free_eligible": d16.get("enig_free_eligible"),
+        })
+
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     sys.exit(0 if summary["failed"] == 0 else 1)
 

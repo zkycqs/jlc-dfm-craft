@@ -61,7 +61,7 @@ pip install -e .
   }
 }
 ```
-即可直接调用 `jlc_pcb_build_live`、`jlc_geo_dfm`、`jlc_craft_badge`、`jlc_optimize_gold`、`jlc_find_code_spot`、`jlc_audit_gerber`、`jlc_eda_heal_live` 等 **10 个原生 MCP 工具**。
+即可直接调用 `jlc_preview_3d`、`jlc_pcb_build_live`、`jlc_geo_dfm`、`jlc_craft_badge`、`jlc_optimize_gold`、`jlc_find_code_spot`、`jlc_audit_gerber`、`jlc_eda_heal_live` 等 **11 个原生 MCP 工具**。
 
 ### 核心 CLI 命令一览
 ```bash
@@ -99,13 +99,23 @@ jlc-dfm pcb-build --out ./out/auto_pcb --name JLC_DFM_AutoPCB_Demo --json
 
 # 11. [v0.5 几何级真 DFM] 0.05mm/px 几何解析（铜/孔/丝印到板边、丝印压焊盘、最小孔/线宽）+ 红圈违规热点图
 jlc-dfm geo-dfm --zip ./examples/adversarial_dfm/bad_controller_pcb.zip --annotate ./out/hotspots.png --json
+
+# 12. [v0.6 3D 物理仿真] 一键生成 360° WebGL 交互式 3D PCB 仿真器 HTML（支持 4 层免费浮雕与 3D 叠层爆炸拆解）
+jlc-dfm preview-3d --top-gold ./examples/ucas_badge/A1_1_TopGold_45x52.5mm.png --out ./out/ucas_3d.html --ear-radius 3.8 --relief --json
 ```
 
 ---
 
-## 3.5 核心算法实测视觉效果（v0.2 ~ v0.5 亮点）
+## 3.5 核心算法实测视觉效果（v0.2 ~ v0.6 亮点）
 
-### ① [v0.5 王炸] `lceda-pro` 真机 PCB 全自动落图 + 原生 PCB DRC 0 违规 + 几何级真 DFM 对比
+### ① [v0.6 亮点] 交互式 WebGL 3D PCB 物理仿真 + 免费沉金券 4 层物理浮雕迭代
+- **实时 3D PBR 物理仿真（`jlc-dfm preview-3d`）**：输出单文件可交互 HTML，支持 360° 鼠标旋转、滚轮微距缩放、`1.6mm` FR-4 真实挤出厚度与透空钻孔、光源角度实时拖动（观察 ENIG 镜面流动反光）以及 **3D 叠层爆炸拆解滑块**。
+- **免费沉金券 4 层物理浮雕工艺**：无需彩印加价，仅用 2 层板 + ¥0 免费沉金券，通过「无铜深蓝底 + `35μm` 盖油微凸浅蓝铜（0% 占沉金额度）+ 镜面鎏金细线稿 + 顶层白丝印」做出四层立体质感，同时支持 `3.8mm` 精致小挂耳与纪念币双金环快速迭代对比：
+
+![老版 vs 新版 照片级 3D 与 2.5x 微距细节对比](reports/demo_3d_old_vs_new_detail.png)
+![高定珐琅蓝金 4 层物理浮雕预览](reports/demo_4layer_relief_enamel.png)
+
+### ② [v0.5 王炸] `lceda-pro` 真机 PCB 全自动落图 + 原生 PCB DRC 0 违规 + 几何级真 DFM 对比
 - **真机 SCH + PCB 双闭环**：`jlc-dfm pcb-build` 直连嘉立创 EDA V4.1，**27 秒零人工**完成新建云端工程（`project_uuid: e559b6341a214d9a8a5f54122dd8e39b`）→ 写入单环闭合板框（`45.0×52.5mm, closure_error=0.0`）→ 原生 Ø3.5mm NPTH 挂孔 → 顶层装饰金环与底层校训/免费客编占位 → 原生 `eda.pcb_Drc.check` **0 违规 (`passed: true`)** → `eda.pcb_ManufactureData.getGerberFile` 导出真实生产 Gerber ZIP → 几何级真 DFM **0 FAIL / 0 WARN PASS**。
 - **几何级对抗埋雷验证**：对故意埋入 5 类工厂退单违规的 50×40mm 通用控制板（微孔 `<0.15mm`、钻孔距板边 `<0.30mm`、铜箔侵板边 `<0.25mm`、丝印压焊盘开窗、超细走线 `<0.10mm`），`jlc-dfm geo-dfm` 以 `0.05mm/px` 精度全部揪出并自动绘制红圈坐标靶向标注图：
 
@@ -134,15 +144,15 @@ jlc-dfm geo-dfm --zip ./examples/adversarial_dfm/bad_controller_pcb.zip --annota
 
 ---
 
-## 4. 可运行测试案例（13 项端到端案例 + 50 项单元测试，一键复现）
+## 4. 可运行测试案例（14 项端到端案例 + 53 项单元测试，一键复现）
 
-一键运行全部 13 个端到端案例与 50 项单元测试：
+一键运行全部 14 个端到端案例与 53 项单元测试：
 
 ```bash
-# 运行 50 项单元测试
+# 运行 53 项单元测试
 python -m unittest discover -s tests -v
 
-# 一键运行全部 13 个端到端验收案例（含正常/异常/创新闭环/跨校实测/真机PCB/对抗埋雷）
+# 一键运行全部 14 个端到端验收案例（含正常/异常/创新闭环/跨校实测/真机PCB/对抗埋雷/3D仿真）
 python examples/run_all_cases.py
 ```
 
@@ -161,6 +171,7 @@ python examples/run_all_cases.py
 | `CASE-11-DMU` | 跨校 | 大连海事大学（DMU）真实校徽零改写端到端验证 | 自动识别蓝油、`31.86% → 18.90%` 自动减金省 `¥60`、生成 HTML 看板 |
 | `CASE-12-PCB-V05` | 真机 PCB | 嘉立创 EDA V4.1 真机自动落图导出 Gerber 几何级真 DFM 复验 | 离线蓝图 231 顶点闭合、真机原生 PCB DRC 0 违规、导出 Gerber 几何 DFM `0 FAIL PASS` |
 | `CASE-13-GEODFM-ERR` | 对抗埋雷 | 50×40mm 通用控制板故意埋入 5 类工厂退单几何违规 | 全部 5 类规则精准检出（`FAIL=5`），自动生成红圈坐标热点标注图 |
+| `CASE-14-3D-SIM` | 3D 仿真 | 360° WebGL 交互式 3D PCB 仿真器与 4 层免费浮雕模式 | 生成可交互 3D HTML，沉金压至 `<12%` 且盖油微凸浮雕 `>5%`，`enig_free_eligible: true` |
 
 此外，`examples/ne555_breathing_led/` 提供了基于官方 `lceda-pro` CLI + Source API 全自动构建「Type-C 充电 + TP4056 + NE555 呼吸灯板」的完整可复现脚本（22 个立创现货器件、17 条网络、8 个 No-Connect 引脚，原生 ERC `drcOk: true`）。
 
