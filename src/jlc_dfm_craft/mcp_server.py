@@ -24,6 +24,7 @@ from .gold_optimizer import optimize_enig_gold_layer
 from .layer_craft import binarize_for_eda, compute_tight_alignment
 from .outline_gen import generate_badge_outline
 from .pcb_builder import build_live_pcb_in_lceda
+from .preview_3d import generate_interactive_3d_preview
 
 SUPPORTED_PROTOCOL_VERSION = "2025-03-26"
 
@@ -165,6 +166,21 @@ TOOLS_SPEC: List[Dict[str, Any]] = [
             "required": ["zip_path"],
         },
     },
+    {
+        "name": "jlc_preview_3d",
+        "description": "将沉金/丝印图层一键编译为 360° 交互式 WebGL 3D PCB 物理仿真器 HTML（含 1.6mm FR-4 挤出、35μm 铜箔微凸法线、ENIG 金属反射与 4 层爆炸拆解）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "top_gold_png": {"type": "string", "description": "顶层沉金 PNG 路径"},
+                "out_html": {"type": "string", "description": "输出 3D 仿真 HTML 路径"},
+                "soldermask": {"type": "string", "default": "blue"},
+                "relief_mode": {"type": "boolean", "default": False},
+                "ear_radius_mm": {"type": "number", "default": 3.8},
+            },
+            "required": ["top_gold_png", "out_html"],
+        },
+    },
 ]
 
 
@@ -180,6 +196,7 @@ def _dispatch_tool(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         "jlc_align_layer": lambda a: compute_tight_alignment(**a),
         "jlc_pcb_build_live": lambda a: build_live_pcb_in_lceda(**a),
         "jlc_geo_dfm": lambda a: run_geometry_dfm(**a),
+        "jlc_preview_3d": lambda a: generate_interactive_3d_preview(**a),
     }
     if name not in handlers:
         raise ValueError(f"未知 MCP 工具: {name}")

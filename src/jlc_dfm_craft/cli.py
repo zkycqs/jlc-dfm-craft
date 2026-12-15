@@ -23,6 +23,7 @@ from .gold_optimizer import optimize_enig_gold_layer
 from .layer_craft import binarize_for_eda, compute_tight_alignment
 from .outline_gen import generate_badge_outline
 from .pcb_builder import build_live_pcb_in_lceda, build_pcb_blueprint
+from .preview_3d import generate_interactive_3d_preview
 
 
 def _print_json(data: dict) -> None:
@@ -143,6 +144,17 @@ def _build_parser() -> argparse.ArgumentParser:
     p_geo.add_argument("--annotate", default=None, help="可选：输出红圈违规热点标注图 PNG 路径")
     p_geo.add_argument("--px-per-mm", type=float, default=20.0, help="光栅几何网格精度（像素/mm，默认 20 即 0.05mm/px）")
     p_geo.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_3d = sub.add_parser("preview-3d", help="生成交互式 360° WebGL 3D PCB 物理仿真器 HTML（支持 4 层爆炸拆解）")
+    p_3d.add_argument("--top-gold", required=True, help="顶层沉金 1-bit PNG 路径")
+    p_3d.add_argument("--out", required=True, help="输出交互式 3D HTML 路径")
+    p_3d.add_argument("--title", default="JLC-DFM Craft 3D PCB Preview", help="仿真页标题")
+    p_3d.add_argument("--soldermask", default="blue", choices=["blue", "red", "purple", "green", "black", "white"], help="阻焊颜色")
+    p_3d.add_argument("--ear-radius", type=float, default=3.8, help="顶部挂耳半径 (mm，默认 3.8 精致小挂耳)")
+    p_3d.add_argument("--relief", action="store_true", help="启用 4 层免费物理浮雕模式（宽实心区转 35μm 盖油铜）")
+    p_3d.add_argument("--top-silk", default=None, help="可选：顶层白丝印 PNG 路径")
+    p_3d.add_argument("--three-js", default=None, help="可选：本地 three.min.js 路径（内联实现 100% 离线）")
+    p_3d.add_argument("--json", action="store_true", help="输出 JSON")
 
     return parser
 
@@ -398,6 +410,25 @@ def main(argv: Optional[List[str]] = None) -> int:
                 )
                 for i, v in enumerate(result["violations"], 1):
                     print(f"  #{i} [{v['severity']}] {v['rule']} @ {v.get('location_mm')}: {v['message']}")
+
+        elif args.command == "preview-3d":
+            result = generate_interactive_3d_preview(
+                top_gold_png=args.top_gold,
+                out_html=args.out,
+                title=args.title,
+                soldermask=args.soldermask,
+                ear_radius_mm=args.ear_radius,
+                relief_mode=args.relief,
+                top_silk_png=args.top_silk,
+                three_js_path=args.three_js,
+            )
+            if args.json:
+                _print_json(result)
+            else:
+                print(
+                    f"已生成交互式 3D PCB 物理仿真器: {result['out_html']} "
+                    f"(沉金 {result['gold_ratio_pct']:.2f}% / 盖油浮雕 {result['relief_copper_pct']:.2f}%)"
+                )
 
         return 0
     except Exception as exc:  # noqa: BLE001 - CLI 需要把异常转为友好错误
