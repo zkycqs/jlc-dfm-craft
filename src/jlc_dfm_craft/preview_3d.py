@@ -107,12 +107,13 @@ def generate_interactive_3d_preview(
     hole_diameter_mm: float = 3.5,
     top_silk_png: Optional[str] = None,
     relief_mode: bool = False,
+    style: str = "standard",
     motto: str = "博学笃志,格物明德",
     subtitle: str = "JLC-DFM · 2026",
     tex_size: Tuple[int, int] = (640, 746),
     three_js_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """生成单文件交互式 WebGL 3D PCB 物理仿真器 HTML，返回结构化统计指标。"""
+    """生成单文件交互式 WebGL 3D PCB 物理仿真器 HTML，支持 standard / deluxe(精美版) / relief(4层浮雕)。"""
     src_p = Path(top_gold_png)
     if not src_p.exists():
         raise FileNotFoundError(f"顶层沉金图不存在: {top_gold_png}")
@@ -148,13 +149,31 @@ def generate_interactive_3d_preview(
     bd.ellipse([cx - r_hole_px, ear_cy - r_hole_px, cx + r_hole_px, ear_cy + r_hole_px], fill=0)
     bmask = np.asarray(bmask_im, dtype=np.uint8) > 127
 
-    gold_mask, relief_mask = _decompose_relief_layers(fg, bmask, px_mm, relief_mode=relief_mode)
+    use_relief = bool(relief_mode or style == "relief")
+    gold_mask, relief_mask = _decompose_relief_layers(fg, bmask, px_mm, relief_mode=use_relief)
 
     if top_silk_png and Path(top_silk_png).exists():
         s_im = Image.open(top_silk_png).convert("L").resize((w, h), Image.Resampling.NEAREST)
         silk_mask = (np.asarray(s_im, dtype=np.uint8) < 128) & bmask & (~gold_mask)
     else:
         silk_mask = np.zeros((h, w), dtype=bool)
+
+    # 精美版（deluxe）：去掉挂孔区旧金环、改为小挂耳极细白丝印环 + 外圈一粗一细纪念币双金环（留足免费沉金审单余量）
+    if style == "deluxe":
+        yy, xx = np.ogrid[:h, :w]
+        in_ear = ((xx - cx) ** 2 + (yy - ear_cy) ** 2) <= (3.35 * px_mm) ** 2
+        gold_mask = gold_mask & (~in_ear)
+        deco_im = Image.new("L", (w, h), 0)
+        dg = ImageDraw.Draw(deco_im)
+        for r_mm, w_mm in ((r_main - 1.25, 0.22), (r_main - 1.90, 0.12)):
+            rp = r_mm * px_mm
+            dg.ellipse([cx - rp, cy - rp, cx + rp, cy + rp], outline=255, width=max(1, int(round(w_mm * px_mm))))
+        gold_mask = (gold_mask | (np.asarray(deco_im, dtype=np.uint8) > 127)) & bmask
+        ear_s = Image.new("L", (w, h), 0)
+        esd = ImageDraw.Draw(ear_s)
+        r_ew = (hole_diameter_mm * 0.5 + 0.50) * px_mm
+        esd.ellipse([cx - r_ew, ear_cy - r_ew, cx + r_ew, ear_cy + r_ew], outline=255, width=max(2, int(round(0.24 * px_mm))))
+        silk_mask = (silk_mask | (np.asarray(ear_s, dtype=np.uint8) > 127)) & bmask & (~gold_mask)
 
     bbox_px = float(w * h)
     gold_pct = round(100.0 * float(gold_mask.sum()) / bbox_px, 2)
@@ -366,7 +385,8 @@ loop();
     return {
         "out_html": str(out_p.resolve()),
         "soldermask": sm_meta["cn"],
-        "relief_mode": relief_mode,
+        "style": "relief" if use_relief else style,
+        "relief_mode": use_relief,
         "ear_radius_mm": ear_radius_mm,
         "gold_ratio_pct": gold_pct,
         "relief_copper_pct": relief_pct,

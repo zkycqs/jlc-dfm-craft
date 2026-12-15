@@ -53,6 +53,22 @@ class TestPreview3DEngine(unittest.TestCase):
             self.assertLess(res["gold_ratio_pct"], 12.0)
             self.assertGreater(res["relief_copper_pct"], 5.0)
 
+    def test_deluxe_style_stays_safely_under_20pct_free_limit(self):
+        src_png = ROOT / "examples" / "ucas_badge" / "A1_1_TopGold_45x52.5mm.png"
+        with tempfile.TemporaryDirectory(prefix="test_3d_dlx_") as tmpdir:
+            out_html = Path(tmpdir) / "ucas_deluxe.html"
+            res = generate_interactive_3d_preview(
+                top_gold_png=str(src_png),
+                out_html=str(out_html),
+                soldermask="blue",
+                ear_radius_mm=3.8,
+                style="deluxe",
+            )
+            self.assertEqual(res["style"], "deluxe")
+            self.assertTrue(res["enig_free_eligible"])
+            self.assertLessEqual(res["gold_ratio_pct"], 19.5)
+            self.assertGreater(res["top_silk_pct"], 0.05)
+
     def test_mcp_exposes_11_tools_including_preview_3d(self):
         resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 11, "method": "tools/list", "params": {}})
         names = {t["name"] for t in resp["result"]["tools"]}

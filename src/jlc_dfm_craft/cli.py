@@ -151,7 +151,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_3d.add_argument("--title", default="JLC-DFM Craft 3D PCB Preview", help="仿真页标题")
     p_3d.add_argument("--soldermask", default="blue", choices=["blue", "red", "purple", "green", "black", "white"], help="阻焊颜色")
     p_3d.add_argument("--ear-radius", type=float, default=3.8, help="顶部挂耳半径 (mm，默认 3.8 精致小挂耳)")
-    p_3d.add_argument("--relief", action="store_true", help="启用 4 层免费物理浮雕模式（宽实心区转 35μm 盖油铜）")
+    p_3d.add_argument("--style", default="standard", choices=["standard", "deluxe", "relief"], help="工艺模式：standard(经典版) / deluxe(精美版：小挂耳白环+纪念币双金环) / relief(4层物理浮雕)")
+    p_3d.add_argument("--relief", action="store_true", help="等价于 --style relief（启用 4 层免费物理浮雕模式）")
     p_3d.add_argument("--top-silk", default=None, help="可选：顶层白丝印 PNG 路径")
     p_3d.add_argument("--three-js", default=None, help="可选：本地 three.min.js 路径（内联实现 100% 离线）")
     p_3d.add_argument("--json", action="store_true", help="输出 JSON")
@@ -419,6 +420,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 soldermask=args.soldermask,
                 ear_radius_mm=args.ear_radius,
                 relief_mode=args.relief,
+                style=args.style,
                 top_silk_png=args.top_silk,
                 three_js_path=args.three_js,
             )
